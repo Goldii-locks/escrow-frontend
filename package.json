@@ -22,7 +22,9 @@
     "source-map-js": "^1.2.2",
     "smol-toml": "^1.8.1",
     "storybook": "^8.6.19",
-    "follow-redirects": "^1.16.1"
+    "follow-redirects": "^1.16.1",
+    "ws@<8": "^7.5.14",
+    "ws@>=8": "^8.23.0"
   },
   "scripts": {
     "dev": "next dev",
