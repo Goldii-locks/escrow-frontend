@@ -25,7 +25,7 @@ export default function AdminAccessGate({
 }: AdminAccessGateProps) {
   if (!address) {
     return (
-      <p className="text-center text-gray-500">Connect your wallet to manage the whitelist.</p>
+      <p className="text-center text-text-muted">Connect your wallet to manage the whitelist.</p>
     );
   }
 
