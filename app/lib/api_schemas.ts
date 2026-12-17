@@ -155,6 +155,7 @@ export const JobListResponseSchema = z.object({
         limit: z.number().optional(),
         total: z.number().optional(),
         totalItems: z.number().optional(),
+        nextCursor: z.string().optional(),
       }),
     ])
     .optional(),
@@ -163,6 +164,7 @@ export const JobListResponseSchema = z.object({
   limit: z.number().optional(),
   total: z.number().optional(),
   totalItems: z.number().optional(),
+  nextCursor: z.string().optional(),
 });
 
 export type JobListResponse = z.infer<typeof JobListResponseSchema>;

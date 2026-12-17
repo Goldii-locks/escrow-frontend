@@ -40,8 +40,9 @@ export function parsePageResponse(payload: ReturnType<typeof JobListResponseSche
   page: number;
   limit: number;
   total: number;
+  nextCursor: string | null;
 } {
-  const fallback = { jobs: [] as Job[], page: 1, limit: 5, total: 0 };
+  const fallback = { jobs: [] as Job[], page: 1, limit: 5, total: 0, nextCursor: null as string | null };
 
   if (!payload || payload.success === false) {
     return fallback;
@@ -51,6 +52,7 @@ export function parsePageResponse(payload: ReturnType<typeof JobListResponseSche
   let page = payload.page ?? payload.pagination?.page ?? 1;
   let limit = payload.limit ?? payload.pagination?.limit ?? 5;
   let total = payload.total ?? payload.totalItems ?? payload.pagination?.total ?? 0;
+  let nextCursor: string | null = payload.nextCursor ?? null;
 
   if (Array.isArray(payload.data)) {
     rows = payload.data;
@@ -71,6 +73,7 @@ export function parsePageResponse(payload: ReturnType<typeof JobListResponseSche
     if (typeof embedded.limit === "number") limit = embedded.limit;
     if (typeof embedded.total === "number") total = embedded.total;
     if (typeof embedded.totalItems === "number") total = embedded.totalItems;
+    if (typeof embedded.nextCursor === "string") nextCursor = embedded.nextCursor;
   }
 
   const jobs = rows.map(normalizeJob).filter((job): job is Job => job !== null);
@@ -80,5 +83,6 @@ export function parsePageResponse(payload: ReturnType<typeof JobListResponseSche
     page,
     limit,
     total: total || jobs.length,
+    nextCursor,
   };
 }
