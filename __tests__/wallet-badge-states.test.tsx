@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import WalletBadge from "@/app/components/WalletBadge";
 
-describe("WalletBadge Storybook stories — rendering validation", () => {
+describe("WalletBadge — rendering states", () => {
   it("renders Disconnected state correctly", () => {
     render(<WalletBadge address={null} status="disconnected" />);
     expect(screen.getByTestId("wallet-badge")).toHaveAttribute("data-status", "disconnected");

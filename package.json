@@ -21,7 +21,6 @@
     "@trezor/connect-plugin-stellar": "npm:empty-npm-package@1.0.0",
     "source-map-js": "^1.2.2",
     "smol-toml": "^1.8.1",
-    "storybook": "^8.6.19",
     "follow-redirects": "^1.16.1",
     "ws@<8": "^7.5.14",
     "ws@>=8": "^8.23.0"
@@ -46,8 +45,6 @@
   "dependencies": {
     "@creit.tech/stellar-wallets-kit": "^2.8.0",
     "@stellar/stellar-sdk": "^17.4.0",
-    "@storybook/blocks": "^8.6.19",
-    "@storybook/react": "^10.6.9",
     "next": "16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -55,7 +52,6 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
-    "@storybook/test": "^8.6.19",
     "@tailwindcss/postcss": "^4",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
