@@ -16,12 +16,6 @@ const LOG_PREFIX = "[wallet_selector_modal]";
 // Network mismatch detection (#task-1)
 // =============================================================
 
-/** Supported Stellar network passphrases used in this application. */
-export const APP_NETWORK_PASSPHRASES: Record<string, string> = {
-  testnet: "Test SDF Network ; September 2015",
-  mainnet: "Public Global Stellar Network ; September 2015",
-};
-
 /**
  * Determines whether the given wallet network matches the expected app
  * network.  A mismatch triggers a warning in the wallet selector modal.
