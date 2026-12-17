@@ -151,6 +151,44 @@ npm test -- __tests__/whitelist.test.ts
 
 When you add fixtures, match real backend response shapes rather than inventing payload fields.
 
+## Scripts
+
+These `package.json` scripts are not covered above. All of them except `format` also run in CI (`.github/workflows/ci.yml`), so a failure there can be reproduced locally with the same command.
+
+| Script                  | What it does                                                                                                                                                                                                                                                           | Run in CI                  |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| `npm run test:coverage` | Runs the Vitest suite with V8 coverage (`vitest run --coverage`). Prints a summary and writes `coverage/` (HTML and `coverage-summary.json`). Fails if coverage drops below the thresholds in `vitest.config.mts` (80% statements, functions and lines, 75% branches). | Yes, instead of `npm test` |
+| `npm run test:e2e`      | Runs the Playwright smoke tests in `e2e/` against the built static export, in Chromium, Firefox, WebKit and mobile WebKit. Needs the one-time setup below.                                                                                                             | Yes, after `npm run build` |
+| `npm run knip`          | Reports unused files, exports and dependencies (`knip --include files,exports,dependencies`). Existing findings are allowlisted in `knip.json` (see `docs/knip-allowlist.md`).                                                                                         | Yes                        |
+| `npm run format`        | Rewrites files with Prettier (`ts`, `tsx`, `js`, `mjs`, `mts`, `json`, `css`, `md`).                                                                                                                                                                                   | No                         |
+| `npm run format:check`  | Same files as `format`, but only reports unformatted files and exits non-zero. Run `npm run format` to fix them.                                                                                                                                                       | Yes                        |
+
+### Running the e2e smoke tests locally
+
+The smoke tests run against `out/` (the static export) served by nginx in Docker, which mirrors production routing. You need Docker running and port 8080 free.
+
+1. Install the Playwright browsers once (CI installs the same three):
+
+   ```bash
+   npx playwright install --with-deps chromium firefox webkit
+   ```
+
+   On macOS and Windows, drop `--with-deps`; it installs Linux system packages.
+
+2. Build the static export:
+
+   ```bash
+   npm run build
+   ```
+
+3. Run the tests:
+
+   ```bash
+   npm run test:e2e
+   ```
+
+Playwright starts the server for you: its `webServer` runs `e2e/serve.sh`, which writes `e2e/.nginx.generated.conf` from `nginx.conf` (TLS and the redirect server removed) and starts an `nginx` container named `escrow-smoke` on port 8080, serving `out/`. Locally, an already-running server on port 8080 is reused. To run a single browser, add a project, for example `npm run test:e2e -- --project=chromium`. Stop the container afterwards with `docker rm -f escrow-smoke`.
+
 ## Pull request checklist
 
 - [ ] `npm run lint` completes with zero warnings

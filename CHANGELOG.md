@@ -17,6 +17,7 @@ Production deploys to milestonepay.app are recorded under dated headings.
 
 ### Changed
 
+- The create form allows up to 50 milestones per escrow, the contract's limit (was 20) (#1058)
 - Transactions prepared by the backend are checked against the requested call before the wallet is asked to sign (#889)
 
 ### Fixed
