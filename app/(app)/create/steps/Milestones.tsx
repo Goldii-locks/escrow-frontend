@@ -23,7 +23,7 @@ export default function Milestones({ form }: { form: CreateJobForm }) {
       id="milestones"
       title="Scope and release plan"
       description="Define the milestone amounts for this escrow."
-      focusLabel="Focus Scope and Release Plan section"
+      focusLabel="Focus section: Scope and Release Plan"
       onActivate={onFocus}
     >
       <div className="space-y-5">
