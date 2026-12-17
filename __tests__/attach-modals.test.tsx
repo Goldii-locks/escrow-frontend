@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { useState } from "react";
+import userEvent from "@testing-library/user-event";
 import AddEvidenceModal from "@/app/components/AddEvidenceModal";
 import DeliverableAttachModal from "@/app/components/DeliverableAttachModal";
 
@@ -108,5 +110,83 @@ describe("AddEvidenceModal (#820)", () => {
     expect(await screen.findByText("nope")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("add-evidence-modal-cancel"));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  // Issue #1053: the dialog must be operable by keyboard alone.
+  describe("keyboard interaction (issue #1053)", () => {
+    function ModalFlowHarness({ isConfirming = false }: { isConfirming?: boolean }) {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open evidence modal
+          </button>
+          <AddEvidenceModal
+            isOpen={open}
+            isConfirming={isConfirming}
+            onClose={() => setOpen(false)}
+            milestoneIndex={0}
+          />
+        </>
+      );
+    }
+
+    it("focuses the dialog on open, closes on Escape, and restores focus to the opener", async () => {
+      const user = userEvent.setup();
+      render(<ModalFlowHarness />);
+      const opener = screen.getByRole("button", { name: /open evidence modal/i });
+      await user.click(opener);
+
+      const dialog = screen.getByRole("dialog", {
+        name: /add evidence to milestone 1 dispute/i,
+      });
+      expect(dialog).toBeInTheDocument();
+      // Focus moved into the dialog (onto its first control).
+      expect(dialog.contains(document.activeElement)).toBe(true);
+
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      // Focus was returned to the element that opened the dialog.
+      expect(document.activeElement).toBe(opener);
+    });
+
+    it("ignores Escape while the confirm action is in flight", async () => {
+      const user = userEvent.setup();
+      const onClose = vi.fn();
+      render(<AddEvidenceModal isOpen isConfirming={true} onClose={onClose} milestoneIndex={0} />);
+      await user.keyboard("{Escape}");
+      expect(onClose).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole("dialog", { name: /add evidence to milestone 1 dispute/i })
+      ).toBeInTheDocument();
+    });
+
+    it("keeps Tab and Shift+Tab cycling inside the dialog", async () => {
+      const user = userEvent.setup();
+      render(<AddEvidenceModal isOpen onClose={vi.fn()} milestoneIndex={0} />);
+      const dialog = screen.getByRole("dialog", {
+        name: /add evidence to milestone 1 dispute/i,
+      });
+      // Collect all focusable controls in DOM order.
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          "button:not([disabled]), input:not([disabled]), textarea:not([disabled])"
+        )
+      );
+      // Initial focus landed on the first control.
+      expect(document.activeElement).toBe(focusable[0]);
+
+      // Tab forward through every control then wrap back to the first.
+      for (let i = 1; i < focusable.length; i++) {
+        await user.tab();
+        expect(document.activeElement).toBe(focusable[i]);
+      }
+      await user.tab();
+      expect(document.activeElement).toBe(focusable[0]);
+
+      // Shift+Tab from the first control wraps forward to the last.
+      await user.tab({ shift: true });
+      expect(document.activeElement).toBe(focusable[focusable.length - 1]);
+    });
   });
 });
