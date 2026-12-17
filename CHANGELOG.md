@@ -22,6 +22,7 @@ Production deploys to milestonepay.app are recorded under dated headings.
 
 ### Fixed
 
+- Dispute reason backup panel is now keyboard accessible: Escape closes it, focus moves in on open, Tab stays trapped inside, and focus returns to the opener on close (#1056)
 - Keyboard and screen-reader users can jump to the main content on the landing and app pages (#968)
 - The job activity timeline refreshes after an action and when the dashboard poll sees new activity (#892)
 
