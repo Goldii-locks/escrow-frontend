@@ -1,16 +1,14 @@
 # Knip allowlist
 
 CI runs `npx knip --include files,exports,dependencies` (#809). Knip starts from route entries
-(`app/**/page.tsx`, `layout.tsx`, `route.ts`) plus the Next.js plugin's entries; tests and stories
-are not entries. A newly orphaned file, unused export or unused dependency fails CI.
+(`app/**/page.tsx`, `layout.tsx`, `route.ts`) plus the Next.js plugin's entries; tests are not
+entries. A newly orphaned file, unused export or unused dependency fails CI.
 
 The current findings are allowlisted in `knip.json` so the check can land before the remaining
 dead-code issues are fixed. Shrink this list as those issues land.
 
 ## Dependencies
 
-- `@storybook/blocks`, `@storybook/react`, `@storybook/test` — Storybook packages used by
-  `*.stories.tsx`, which Knip does not treat as entries.
 - `tailwindcss` — consumed through the PostCSS plugin rather than imported directly.
 
 ## Unused exports

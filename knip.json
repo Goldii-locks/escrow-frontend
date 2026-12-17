@@ -2,7 +2,7 @@
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": ["app/**/page.tsx", "app/**/layout.tsx", "app/**/route.ts"],
   "project": ["app/**/*.{ts,tsx}", "types/**/*.{ts,tsx}"],
-  "ignoreDependencies": ["@storybook/blocks", "@storybook/react", "@storybook/test", "tailwindcss"],
+  "ignoreDependencies": ["tailwindcss"],
   "ignoreIssues": {
     "app/lib/generated_tokens.ts": ["exports"],
     "app/lib/config.ts": ["exports"],
