@@ -62,6 +62,8 @@ defaults to `Networks.TESTNET`). To run against a local backend, set
 `NEXT_PUBLIC_BACKEND_URL=http://localhost:3001` (the backend must serve the
 allowlisted read endpoints the frontend calls).
 
+For tests, coverage, the e2e smoke suite, formatting and `knip`, see the [Scripts section in CONTRIBUTING.md](CONTRIBUTING.md#scripts).
+
 ### Run in production
 
 The production build is produced by the AWS deploy workflow
