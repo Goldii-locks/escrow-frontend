@@ -17,7 +17,7 @@ import { ArbiterPanelPlaceholder } from "@/app/components/ArbiterActionPanel";
 import { getArbiterJobEmptyState } from "@/app/lib/arbiter_action_panel";
 import { useActionStates } from "@/app/hooks/useActionStates";
 import { BACKEND_URL, runContractAction, submitContractTransaction } from "@/app/lib/transactions";
-import { fetchJobStateFromContract, isIndexerStale } from "@/app/lib/contract_job_state";
+import { fetchCurrentLedger, fetchJobStateFromContract, isIndexerStale } from "@/app/lib/contract_job_state";
 import JobAcceptancePanel from "@/app/components/JobAcceptancePanel";
 import {
   acceptanceBlockedMessage,
@@ -408,12 +408,12 @@ export default function Dashboard() {
           candidate = normalizeJob(payload.data);
 
           // If the indexer ledger is stale, prefer fresh contract state (#895).
-          if (candidate && isIndexerStale(candidate.latestLedger, undefined)) {
-            // latestLedger alone is enough signal when no currentLedger is
-            // available; treat values older than STALE_LEDGER_THRESHOLD as
-            // stale relative to the tip.  When the backend sends a
-            // currentLedger field in the future it can be threaded through here.
-            candidate = null;
+          // Fetch the RPC tip so we can make a real comparison (#1034).
+          if (candidate) {
+            const currentLedger = await fetchCurrentLedger({ signal: controller.signal });
+            if (isIndexerStale(candidate.latestLedger, currentLedger)) {
+              candidate = null;
+            }
           }
         }
 
