@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ActionState } from "@/app/hooks/useActionStates";
 import ButtonSpinner from "@/app/components/ButtonSpinner";
 import TxStatusBanner from "@/app/components/TxStatusBanner";
@@ -69,6 +69,18 @@ export default function RecoverExcessFunds({
   /** The token whose sweep is waiting for confirmation. */
   const [confirming, setConfirming] = useState<"job" | "other" | null>(null);
 
+  /**
+   * Tracks the most-recently-typed value in the "other token" input so
+   * handleCheckOther can bail out if the input changed while it was awaiting.
+   */
+  const latestOtherInputRef = useRef("");
+  /**
+   * Monotonically-increasing counter; incremented on every new check AND on
+   * every input edit.  handleCheckOther captures the value at the start and
+   * discards any state write if a later id has been issued.
+   */
+  const checkIdRef = useRef(0);
+
   const checkJobToken = useCallback(async () => {
     if (!jobToken) return;
     setJobCheck({ status: "checking" });
@@ -92,19 +104,33 @@ export default function RecoverExcessFunds({
     if (error) return;
 
     const address = otherInput.trim();
+    // Bump the counter so this request owns the current id.
+    const checkId = ++checkIdRef.current;
+
+    /** Returns true if this request is still the current one and the input
+     *  still holds the address we were asked to check. */
+    const isCurrent = () =>
+      checkIdRef.current === checkId && latestOtherInputRef.current.trim() === address;
+
     setConfirming(null);
     setOtherCheck({ status: "checking" });
-    const [preview, token] = await Promise.all([
-      previewSweepExcess(contractId, clientAddress, address),
-      validateTokenContract(address),
-    ]);
-    setOtherTarget({
-      address,
-      symbol: token.valid && token.symbol ? token.symbol : "units",
-      // Unknown decimals → show raw base units rather than guess a scale.
-      decimals: token.valid && typeof token.decimals === "number" ? token.decimals : 0,
-    });
-    setOtherCheck(preview);
+    try {
+      const [preview, token] = await Promise.all([
+        previewSweepExcess(contractId, clientAddress, address),
+        validateTokenContract(address),
+      ]);
+      if (!isCurrent()) return;
+      setOtherTarget({
+        address,
+        symbol: token.valid && token.symbol ? token.symbol : "units",
+        // Unknown decimals → show raw base units rather than guess a scale.
+        decimals: token.valid && typeof token.decimals === "number" ? token.decimals : 0,
+      });
+      setOtherCheck(preview);
+    } catch {
+      if (!isCurrent()) return;
+      setOtherCheck({ status: "error", message: "We couldn't check this token. Please try again." });
+    }
   }
 
   async function handleConfirm(kind: "job" | "other") {
@@ -235,6 +261,8 @@ export default function RecoverExcessFunds({
               value={otherInput}
               onChange={(e) => {
                 setOtherInput(e.target.value);
+                latestOtherInputRef.current = e.target.value;
+                checkIdRef.current++;
                 setOtherInputError(null);
                 setOtherCheck({ status: "idle" });
                 setConfirming(null);

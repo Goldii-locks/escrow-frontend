@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrKey } from "@stellar/stellar-sdk";
 import type { ActionState } from "@/app/hooks/useActionStates";
@@ -25,6 +25,7 @@ const ESCROW = "CDD5WKK3WT3QVKXMXTJNDIXE4T73FK6GGXDSD6UTJAH6YYZU52SQ4MUH";
 const CLIENT = "GAODBHVR63Z56MVQRBEJSYM2H5423LJ4WAPUUBOFG4JYY72S6ROKVZRX";
 const JOB_TOKEN = StrKey.encodeContract(Buffer.alloc(32, 1));
 const OTHER_TOKEN = StrKey.encodeContract(Buffer.alloc(32, 2));
+const TOKEN_B = StrKey.encodeContract(Buffer.alloc(32, 3));
 
 const idle: ActionState = { phase: "idle", error: null, txHash: null };
 
@@ -232,6 +233,129 @@ describe("RecoverExcessFunds (#1048)", () => {
       expect(props.onSweep).toHaveBeenCalledWith(OTHER_TOKEN);
       expect(await screen.findByTestId("sweep-other-nothing")).toBeInTheDocument();
       expect(previewSweepExcess).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  // ── race-condition tests (#1045) ────────────────────────────────────────────
+
+  describe("stale-result race (#1045)", () => {
+    /** Creates a manually-controlled deferred promise. */
+    function deferred<T>() {
+      let resolve!: (value: T) => void;
+      let reject!: (reason?: unknown) => void;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    }
+
+    beforeEach(() => {
+      validateTokenContract.mockResolvedValue({ valid: true, symbol: "USDC", decimals: 6 });
+    });
+
+    it("test 1 — edit-during-check: resolving a stale promise must not show the amount", async () => {
+      const user = userEvent.setup();
+      renderPanel({ jobToken: null });
+      const input = await openOtherForm(user);
+
+      // Type address A, start the check with a held-open preview promise.
+      const deferredA = deferred<{ status: "available"; amount: bigint }>();
+      previewSweepExcess.mockReturnValueOnce(deferredA.promise);
+
+      await user.type(input, OTHER_TOKEN);
+      await user.click(screen.getByTestId("sweep-other-check"));
+
+      // Edit input to address B while A's promise is still pending.
+      await user.clear(input);
+      await user.type(input, TOKEN_B);
+
+      // Now resolve A's stale promise.
+      await act(async () => {
+        deferredA.resolve({ status: "available", amount: BigInt(9_000_000) });
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      // The recoverable amount must NOT be rendered.
+      expect(screen.queryByTestId("sweep-amount-other")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("sweep-confirm-other")).not.toBeInTheDocument();
+    });
+
+    it("test 2 — control case: unedited check shows the amount (happy path not broken)", async () => {
+      const user = userEvent.setup();
+      previewSweepExcess.mockResolvedValue({ status: "available", amount: BigInt(1_500_000) });
+      validateTokenContract.mockResolvedValue({ valid: true, symbol: "USDC", decimals: 6 });
+      renderPanel({ jobToken: null });
+      const input = await openOtherForm(user);
+
+      await user.type(input, OTHER_TOKEN);
+      await user.click(screen.getByTestId("sweep-other-check"));
+
+      expect(await screen.findByTestId("sweep-amount-other")).toHaveTextContent("1.5 USDC");
+    });
+
+    it("test 3 — overlapping checks: only the second check's result is shown", async () => {
+      const user = userEvent.setup();
+      renderPanel({ jobToken: null });
+      const input = await openOtherForm(user);
+
+      // Start check for A — keep it pending.
+      const deferredA = deferred<{ status: "available"; amount: bigint }>();
+      previewSweepExcess.mockReturnValueOnce(deferredA.promise);
+      validateTokenContract.mockResolvedValueOnce({ valid: true, symbol: "TKNA", decimals: 6 });
+
+      await user.type(input, OTHER_TOKEN);
+      await user.click(screen.getByTestId("sweep-other-check"));
+
+      // Edit to B, start check for B — resolve B immediately.
+      await user.clear(input);
+      await user.type(input, TOKEN_B);
+      previewSweepExcess.mockResolvedValueOnce({ status: "available", amount: BigInt(2_000_000) });
+      validateTokenContract.mockResolvedValueOnce({ valid: true, symbol: "TKNB", decimals: 6 });
+
+      await user.click(screen.getByTestId("sweep-other-check"));
+
+      // B resolves; wait for it to settle.
+      expect(await screen.findByTestId("sweep-amount-other")).toHaveTextContent("2 TKNB");
+
+      // Now resolve A's stale promise.
+      await act(async () => {
+        deferredA.resolve({ status: "available", amount: BigInt(9_000_000) });
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      // Must still show B's result, not A's.
+      expect(screen.getByTestId("sweep-amount-other")).toHaveTextContent("2 TKNB");
+      expect(screen.queryByText("9 TKNA")).not.toBeInTheDocument();
+    });
+
+    it("test 4 — stale error: rejecting an old promise must not show an error", async () => {
+      const user = userEvent.setup();
+      renderPanel({ jobToken: null });
+      const input = await openOtherForm(user);
+
+      // Start check for A — keep it pending.
+      const deferredA = deferred<never>();
+      previewSweepExcess.mockReturnValueOnce(deferredA.promise);
+
+      await user.type(input, OTHER_TOKEN);
+      await user.click(screen.getByTestId("sweep-other-check"));
+
+      // Edit input (invalidates A's request).
+      await user.clear(input);
+      await user.type(input, TOKEN_B);
+
+      // Reject A's stale promise.
+      await act(async () => {
+        deferredA.reject(new Error("stale RPC error"));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      // No error must be shown — the stale rejection was discarded.
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
   });
 
