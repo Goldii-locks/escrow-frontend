@@ -15,6 +15,9 @@
 .nyc_output/
 **/__snapshots__/
 *.snap
+*testsnapshot*
+testsnapshot*/
+**/testsnapshot*/
 test-results/
 vitest-results/
 *.snap.md
