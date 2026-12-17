@@ -8,7 +8,7 @@ const eslintConfig = defineConfig([
   // Block production code from importing test fixtures.
   {
     files: ["**/*.{ts,tsx}"],
-    ignores: ["**/__tests__/**", "**/*.stories.{ts,tsx}"],
+    ignores: ["**/__tests__/**"],
     rules: {
       "no-restricted-imports": [
         "error",
