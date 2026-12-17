@@ -10,6 +10,7 @@ import {
   getAddress as getFreighterAddress,
   isConnected as isFreighterConnected,
 } from "@stellar/freighter-api";
+import { isWalletRejectedError } from "@/app/lib/errors";
 import { withWalletLoader } from "@/app/lib/wallet_state_context";
 
 const LOG_PREFIX = "[wallet_session]";
@@ -245,14 +246,10 @@ export function checkFreighterAvailability(detector?: () => boolean): FreighterA
   }
 }
 
-/** True for the messages Freighter raises when the user rejects a request. */
+/**
+ * True for the messages Freighter raises when the user rejects a request.
+ * Delegates to {@link isWalletRejectedError} so both predicates stay in sync.
+ */
 export function isFreighterUserRejected(err: unknown): boolean {
-  if (!(err instanceof Error)) return false;
-  const message = err.message.toLowerCase();
-  return (
-    message.includes("user rejected") ||
-    message.includes("user declined") ||
-    message.includes("request rejected") ||
-    message.includes("denied by the user")
-  );
+  return isWalletRejectedError(err);
 }
