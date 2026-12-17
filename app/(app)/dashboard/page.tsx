@@ -14,6 +14,7 @@ import DisputeRaiseModal from "@/app/components/DisputeRaiseModal";
 import BatchApproveModal from "@/app/components/BatchApproveModal";
 import RecoverExcessFunds from "@/app/components/RecoverExcessFunds";
 import ApprovalSpeedSummary from "@/app/components/ApprovalSpeedSummary";
+import WalletActivityPanel from "@/app/components/WalletActivityPanel";
 import { ArbiterPanelPlaceholder } from "@/app/components/ArbiterActionPanel";
 import { getArbiterJobEmptyState } from "@/app/lib/arbiter_action_panel";
 import { useActionStates } from "@/app/hooks/useActionStates";
@@ -1219,6 +1220,8 @@ export default function Dashboard() {
             )}
 
             {address && <ApprovalSpeedSummary address={address} />}
+
+            {address && <WalletActivityPanel address={address} />}
 
             <form onSubmit={handleSearch} className="flex flex-col gap-2 sm:gap-3">
               <label htmlFor="search-input" className="sr-only">
