@@ -12,6 +12,11 @@
 
 # testing
 /coverage
+**/__snapshots__/
+*.snap
+*testsnapshot*
+testsnapshot*/
+**/testsnapshot*/
 
 # next.js
 /.next/
