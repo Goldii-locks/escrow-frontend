@@ -75,13 +75,15 @@ describe("waitForTransactionConfirmation — transient RPC error resilience (#10
   });
 
   it("resolves normally when first two getTransaction calls reject and the third returns SUCCESS", async () => {
+    // Load the SDK before the fake-timer run; importing it inside the mock
+    // can take several seconds on a cold cache and exceed the test timeout.
+    const { Api } = await import("@stellar/stellar-sdk/rpc");
     let callCount = 0;
     mockGetTransaction.mockImplementation(async () => {
       callCount += 1;
       if (callCount < 3) {
         throw new Error("RPC 503 Service Unavailable");
       }
-      const { Api } = await import("@stellar/stellar-sdk/rpc");
       return { status: Api.GetTransactionStatus.SUCCESS };
     });
 
