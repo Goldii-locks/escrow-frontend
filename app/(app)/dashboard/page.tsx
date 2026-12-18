@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useWallet } from "@/app/context/WalletContext";
 import Navbar from "@/app/components/Navbar";
 import MilestoneCard from "@/app/components/MilestoneCard";
@@ -10,8 +11,8 @@ import LoadingSkeleton from "@/app/components/LoadingSkeleton";
 import EmptyStateCard from "@/app/components/EmptyStateCard";
 import JobActivityTimeline from "@/app/components/JobActivityTimeline";
 import NeedsActionPanel from "@/app/components/NeedsActionPanel";
-import DisputeRaiseModal from "@/app/components/DisputeRaiseModal";
-import BatchApproveModal from "@/app/components/BatchApproveModal";
+const DisputeRaiseModal = dynamic(() => import("@/app/components/DisputeRaiseModal"), { ssr: false });
+const BatchApproveModal = dynamic(() => import("@/app/components/BatchApproveModal"), { ssr: false });
 import RecoverExcessFunds from "@/app/components/RecoverExcessFunds";
 import { ArbiterPanelPlaceholder } from "@/app/components/ArbiterActionPanel";
 import { getArbiterJobEmptyState } from "@/app/lib/arbiter_action_panel";
@@ -32,10 +33,10 @@ import {
 } from "@/app/lib/batchAutoRelease";
 import EscrowLockBanner from "@/app/components/EscrowLockBanner";
 import { getEscrowLockState } from "@/app/lib/escrow_lock_state";
-import DeliverableAttachModal from "@/app/components/DeliverableAttachModal";
-import AddEvidenceModal from "@/app/components/AddEvidenceModal";
+const DeliverableAttachModal = dynamic(() => import("@/app/components/DeliverableAttachModal"), { ssr: false });
+const AddEvidenceModal = dynamic(() => import("@/app/components/AddEvidenceModal"), { ssr: false });
 import RefundPanel from "@/app/components/RefundPanel";
-import RefundConfirmModal from "@/app/components/RefundConfirmModal";
+const RefundConfirmModal = dynamic(() => import("@/app/components/RefundConfirmModal"), { ssr: false });
 import {
   JobListResponseSchema,
   JobDetailResponseSchema,

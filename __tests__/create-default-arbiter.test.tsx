@@ -110,7 +110,7 @@ describe("Create form arbiter selector (Issue #658)", () => {
 
     expect(screen.getByLabelText("Milesto arbitration (recommended)")).toBeChecked();
     expect(screen.queryByLabelText("Arbiter Address")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Learn more" })).toHaveAttribute("href", "/#security");
+    expect(screen.getByRole("link", { name: "Learn more about arbiters" })).toHaveAttribute("href", "/#security");
 
     await fillRequiredFields();
     fireEvent.click(screen.getByTestId("agreement-checkbox"));

@@ -104,7 +104,7 @@ export default function CreateJob() {
 
             {!address && (
               <p
-                className="text-center text-sm text-text-disabled"
+                className="text-center text-sm text-text-muted"
                 role="status"
                 aria-live="polite"
               >
