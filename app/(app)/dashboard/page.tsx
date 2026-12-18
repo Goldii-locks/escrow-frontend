@@ -67,7 +67,7 @@ import {
   setJobLabel,
   shortAddress,
 } from "@/app/lib/job_list_summary";
-import { hashDisputeReason } from "@/app/lib/dispute_reason";
+import { hashDisputeReason, hashResolutionDecision } from "@/app/lib/dispute_reason";
 import DisputeReasonBackupPanel from "@/app/components/DisputeReasonBackupPanel";
 import { canFund } from "@/app/lib/milestone_actions";
 import { storeDeliverable, type DeliverablePayload } from "@/app/lib/deliverable_store";
@@ -1128,10 +1128,13 @@ export default function Dashboard() {
   const handleResolveDispute = async (index: number, releaseToFreelancer: boolean) => {
     if (!address || !expandedJobId) return;
 
+    // #1095: the contract requires a 32-byte decision_hash commitment.
+    const decisionHash = await hashResolutionDecision(expandedJobId, index, releaseToFreelancer);
     await executeTx(actionKey(expandedJobId, "resolve", index), "resolve_dispute", [
       { type: "address", value: address },
       { type: "u32", value: index.toString() },
       { type: "bool", value: releaseToFreelancer },
+      { type: "bytes", value: decisionHash },
     ]);
   };
 

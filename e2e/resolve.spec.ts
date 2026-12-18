@@ -2,10 +2,8 @@
  * #1132 — Playwright E2E flow: resolve a dispute as the arbiter.
  *
  * Sign in as the arbiter, open a disputed milestone and choose release or
- * refund. The dashboard currently sends resolve_dispute without the contract's
- * decision_hash argument (#1095); that assertion lives in a test marked
- * test.fail(), so the suite stays green on main and the marker starts failing
- * (and should be removed) when #1095 lands.
+ * refund; resolve_dispute carries the arbiter, the index, the outcome and a
+ * 32-byte decision_hash (#1095).
  */
 import { test, expect } from "@playwright/test";
 import { startFlow } from "./support/flow";
@@ -46,17 +44,13 @@ test.describe("resolve dispute flow (#1132)", () => {
         { type: "u32", value: "0" },
         { type: "bool", value: outcome.release },
       ]);
+      // #1095: the contract also takes a 32-byte decision_hash.
+      expect(build?.args[3]).toEqual({
+        type: "bytes",
+        value: expect.stringMatching(/^[0-9a-f]{64}$/i),
+      });
+      expect(build?.args).toHaveLength(4);
       api.assertNoUnexpectedCalls();
     });
   }
-
-  test("resolve_dispute carries a 32-byte decision hash", async ({ page }) => {
-    // #1095: the app does not send decision_hash yet.
-    test.fail(true, "#1095: resolve_dispute is missing the decision_hash argument");
-    const { tx } = await resolveAs(page, "arbiter-outcome-release");
-    expect(tx.lastBuild()?.args[3]).toEqual({
-      type: "bytes",
-      value: expect.stringMatching(/^[0-9a-f]{64}$/i),
-    });
-  });
 });
