@@ -7,6 +7,8 @@ import { useWallet } from "@/app/context/WalletContext";
 import Navbar from "@/app/components/Navbar";
 import MilestoneCard from "@/app/components/MilestoneCard";
 import CopyButton from "@/app/components/CopyButton";
+import ShareJobButton from "@/app/components/ShareJobButton";
+import EmailNotificationsForm from "@/app/components/EmailNotificationsForm";
 import LoadingSkeleton from "@/app/components/LoadingSkeleton";
 import EmptyStateCard from "@/app/components/EmptyStateCard";
 import JobActivityTimeline from "@/app/components/JobActivityTimeline";
@@ -1612,6 +1614,12 @@ export default function Dashboard() {
                               </p>
                             ) : (
                               <>
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="text-xs font-semibold text-text-muted">
+                                    Job #{job.id.slice(0, 8)}
+                                  </p>
+                                  <ShareJobButton contractId={job.id} />
+                                </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-4 text-xs sm:text-sm">
                                   <div className="bg-surface-field rounded-lg p-2 sm:p-3 min-w-0">
                                     <div className="flex items-center justify-between gap-2 mb-1">
@@ -1665,6 +1673,7 @@ export default function Dashboard() {
                                     </p>
                                   </div>
                                 </div>
+                                <EmailNotificationsForm contractId={expandedJob.id} />
                                 {canFund(expandedJob, isClient) &&
                                   expandedJob.fundingMode !== "PerMilestone" && (
                                     <div className="bg-amber-950/40 border border-amber-600/50 rounded-lg p-3 sm:p-4 mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">

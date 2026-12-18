@@ -10,6 +10,7 @@ import Review from "./steps/Review";
 import SuccessScreen from "./SuccessScreen";
 import { buttonClassName } from "./ui";
 import { useCreateJobForm } from "./useCreateJobForm";
+import { usePrefillFromUrl } from "./usePrefillFromUrl";
 import WizardTabs from "./WizardTabs";
 
 /**
@@ -19,6 +20,8 @@ import WizardTabs from "./WizardTabs";
  */
 export default function CreateJob() {
   const form = useCreateJobForm();
+  // Fill freelancer/token/amounts/days from the link, once, without submitting (#1121).
+  const prefillNotices = usePrefillFromUrl(form);
   const { address, loading, phase, error, txHash } = form;
 
   if (txHash) return <SuccessScreen txHash={txHash} />;
@@ -39,6 +42,20 @@ export default function CreateJob() {
             Configure counterparties, funding structure, and delivery expectations before publishing
             the escrow job.
           </p>
+
+          {prefillNotices.length > 0 && (
+            <div
+              className="mb-6 rounded-lg border border-border-subtle bg-surface-card px-4 py-3 text-sm text-text-secondary"
+              role="status"
+              data-testid="create-prefill-notices"
+            >
+              <ul className="list-disc pl-5 space-y-1">
+                {prefillNotices.map((notice, index) => (
+                  <li key={`${index}-${notice}`}>{notice}</li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {form.draftRestored && (
             <div
