@@ -35,10 +35,8 @@ vi.mock("@/app/components/CopyButton", () => ({
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 
-const TX_HASH =
-  "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
+const TX_HASH = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
 
-const TESTNET_PASSPHRASE = "Test SDF Network ; September 2015";
 const PUBLIC_PASSPHRASE = "Public Global Stellar Network ; September 2015";
 const FUTURENET_PASSPHRASE = "Test SDF Future Network ; October 2022";
 

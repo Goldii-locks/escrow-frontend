@@ -11,14 +11,22 @@ import LoadingSkeleton from "@/app/components/LoadingSkeleton";
 import EmptyStateCard from "@/app/components/EmptyStateCard";
 import JobActivityTimeline from "@/app/components/JobActivityTimeline";
 import NeedsActionPanel from "@/app/components/NeedsActionPanel";
-const DisputeRaiseModal = dynamic(() => import("@/app/components/DisputeRaiseModal"), { ssr: false });
-const BatchApproveModal = dynamic(() => import("@/app/components/BatchApproveModal"), { ssr: false });
+const DisputeRaiseModal = dynamic(() => import("@/app/components/DisputeRaiseModal"), {
+  ssr: false,
+});
+const BatchApproveModal = dynamic(() => import("@/app/components/BatchApproveModal"), {
+  ssr: false,
+});
 import RecoverExcessFunds from "@/app/components/RecoverExcessFunds";
 import { ArbiterPanelPlaceholder } from "@/app/components/ArbiterActionPanel";
 import { getArbiterJobEmptyState } from "@/app/lib/arbiter_action_panel";
 import { useActionStates } from "@/app/hooks/useActionStates";
 import { BACKEND_URL, runContractAction, submitContractTransaction } from "@/app/lib/transactions";
-import { fetchCurrentLedger, fetchJobStateFromContract, isIndexerStale } from "@/app/lib/contract_job_state";
+import {
+  fetchCurrentLedger,
+  fetchJobStateFromContract,
+  isIndexerStale,
+} from "@/app/lib/contract_job_state";
 import JobAcceptancePanel from "@/app/components/JobAcceptancePanel";
 import {
   acceptanceBlockedMessage,
@@ -33,10 +41,14 @@ import {
 } from "@/app/lib/batchAutoRelease";
 import EscrowLockBanner from "@/app/components/EscrowLockBanner";
 import { getEscrowLockState } from "@/app/lib/escrow_lock_state";
-const DeliverableAttachModal = dynamic(() => import("@/app/components/DeliverableAttachModal"), { ssr: false });
+const DeliverableAttachModal = dynamic(() => import("@/app/components/DeliverableAttachModal"), {
+  ssr: false,
+});
 const AddEvidenceModal = dynamic(() => import("@/app/components/AddEvidenceModal"), { ssr: false });
 import RefundPanel from "@/app/components/RefundPanel";
-const RefundConfirmModal = dynamic(() => import("@/app/components/RefundConfirmModal"), { ssr: false });
+const RefundConfirmModal = dynamic(() => import("@/app/components/RefundConfirmModal"), {
+  ssr: false,
+});
 import {
   JobListResponseSchema,
   JobDetailResponseSchema,

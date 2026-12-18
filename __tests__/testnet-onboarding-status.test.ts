@@ -137,7 +137,7 @@ function xdrBuf(type: number, code: string, codeLen: number): Buffer {
   b.writeUInt32BE(type, 0);
   Buffer.from(code, "ascii").copy(b, 4);
   b.writeUInt32BE(0, 4 + codeLen);
-  key.copy(b, 4 + codeLen + 4);
+  Buffer.from(key).copy(b, 4 + codeLen + 4);
   return b;
 }
 

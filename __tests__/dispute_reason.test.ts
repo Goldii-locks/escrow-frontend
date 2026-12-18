@@ -8,7 +8,10 @@ import {
 describe("dispute reason backup", () => {
   it("hashes the trimmed reason with SHA-256 as hex", async () => {
     const hashed = await hashDisputeReason("  deliverable missing  ");
-    const expected = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("deliverable missing"));
+    const expected = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode("deliverable missing")
+    );
     const expectedHex = Array.from(new Uint8Array(expected), (b) =>
       b.toString(16).padStart(2, "0")
     ).join("");

@@ -108,17 +108,17 @@ describe("buildWalletSelectorMismatchMessage", () => {
   });
 
   it("capitalises a multi-character wallet id correctly", () => {
-    const msg = buildWalletSelectorMismatchMessage(
-      "albedo",
-      "net-a",
-      "net-b"
-    );
+    const msg = buildWalletSelectorMismatchMessage("albedo", "net-a", "net-b");
     expect(msg).toContain("Albedo");
   });
 
   it("returns null when walletNetwork is empty", () => {
     expect(
-      buildWalletSelectorMismatchMessage("freighter", "", "Public Global Stellar Network ; September 2015")
+      buildWalletSelectorMismatchMessage(
+        "freighter",
+        "",
+        "Public Global Stellar Network ; September 2015"
+      )
     ).toBeNull();
   });
 
@@ -258,7 +258,11 @@ describe("withModalWalletLoader", () => {
 
   it("rethrows the error from the wrapped call", async () => {
     const error = new Error("wallet failed");
-    await expect(withModalWalletLoader(async () => { throw error; })).rejects.toBe(error);
+    await expect(
+      withModalWalletLoader(async () => {
+        throw error;
+      })
+    ).rejects.toBe(error);
   });
 
   it("sets loading to true while the operation is in flight", async () => {

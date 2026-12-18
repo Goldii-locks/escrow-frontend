@@ -24,9 +24,7 @@ describe("SkipToMainContent", () => {
 
   it("has the correct accessible label text", () => {
     render(<SkipToMainContent />);
-    expect(
-      screen.getByRole("link", { name: "Skip to main content" })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Skip to main content" })).toBeInTheDocument();
   });
 
   it("is visually hidden by default via sr-only", () => {

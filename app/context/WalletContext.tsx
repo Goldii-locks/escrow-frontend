@@ -9,7 +9,6 @@ import {
   useEffect,
   useRef,
 } from "react";
-import type { Networks } from "@creit.tech/stellar-wallets-kit";
 import { NETWORK_PASSPHRASE } from "@/app/lib/config";
 import { NETWORK_PASSPHRASES } from "@/app/lib/network_config";
 import { assertWalletNetwork } from "@/app/lib/network";
