@@ -5,7 +5,7 @@
  * wallet connected in the test, so the ArbiterActionPanel is shown.
  */
 
-import type { MockJob } from "../support/mockApi";
+import type { MockJob } from "../support/flowMockApi";
 
 export const ARBITER = "G" + "A".repeat(53) + "WYW";
 export const CLIENT = "G" + "B".repeat(53) + "WYW";
@@ -17,9 +17,7 @@ export const resolveJob: MockJob = {
   freelancer: FREELANCER,
   arbiter: ARBITER,
   funded: true,
-  milestones: [
-    { index: 0, amount: "250000000", status: "Disputed" },
-  ],
+  milestones: [{ index: 0, amount: "250000000", status: "Disputed" }],
   tokenSymbol: "USDC",
   tokenDecimals: 7,
   role: "arbiter",

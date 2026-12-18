@@ -10,9 +10,9 @@
  */
 
 import { test, expect } from "@playwright/test";
-import { mockWallet, lastBuildTx, lastSubmit } from "../support/mockWallet";
-import { mockJobs } from "../support/mockApi";
-import { resolveJob, ARBITER } from "../fixtures/resolve";
+import { mockWallet, lastBuildTx, lastSubmit } from "./support/flowMockWallet";
+import { mockJobs } from "./support/flowMockApi";
+import { resolveJob, ARBITER } from "./fixtures/resolve";
 
 test.use({ storageState: { cookies: [], origins: [] } });
 

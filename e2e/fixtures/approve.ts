@@ -4,7 +4,7 @@
  * A funded job with a Delivered milestone. The client can approve it.
  */
 
-import type { MockJob } from "../support/mockApi";
+import type { MockJob } from "../support/flowMockApi";
 
 export const CLIENT = "G" + "A".repeat(53) + "WYW";
 export const FREELANCER = "G" + "B".repeat(53) + "WYW";
@@ -16,9 +16,7 @@ export const approveJob: MockJob = {
   freelancer: FREELANCER,
   arbiter: ARBITER,
   funded: true,
-  milestones: [
-    { index: 0, amount: "250000000", status: "Delivered" },
-  ],
+  milestones: [{ index: 0, amount: "250000000", status: "Delivered" }],
   tokenSymbol: "USDC",
   tokenDecimals: 7,
   role: "client",
@@ -33,9 +31,7 @@ export const partialReleaseJob: MockJob = {
   freelancer: FREELANCER,
   arbiter: ARBITER,
   funded: true,
-  milestones: [
-    { index: 0, amount: "500000000", status: "Delivered" },
-  ],
+  milestones: [{ index: 0, amount: "500000000", status: "Delivered" }],
   tokenSymbol: "USDC",
   tokenDecimals: 7,
   role: "client",

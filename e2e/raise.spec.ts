@@ -7,14 +7,16 @@
  */
 
 import { test, expect } from "@playwright/test";
-import { mockWallet, lastBuildTx, lastSubmit } from "../support/mockWallet";
-import { mockJobs } from "../support/mockApi";
-import { raiseJob, FREELANCER } from "../fixtures/raise";
+import { mockWallet, lastBuildTx, lastSubmit } from "./support/flowMockWallet";
+import { mockJobs } from "./support/flowMockApi";
+import { raiseJob, FREELANCER } from "./fixtures/raise";
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
 test.describe("raise dispute flow (#1131)", () => {
-  test("raise dispute with reason — modal stays open on failure and shows backup", async ({ page }) => {
+  test("raise dispute with reason — modal stays open on failure and shows backup", async ({
+    page,
+  }) => {
     await mockWallet(page, { address: FREELANCER });
     await mockJobs(page, FREELANCER, [raiseJob]);
 
@@ -31,7 +33,8 @@ test.describe("raise dispute flow (#1131)", () => {
     await expect(page.getByTestId("dispute-raise-modal")).toBeVisible({ timeout: 10000 });
 
     // Type a reason.
-    const reason = "The delivered work does not match the agreed requirements. Missing features X, Y, Z.";
+    const reason =
+      "The delivered work does not match the agreed requirements. Missing features X, Y, Z.";
     await page.fill('textarea[data-testid="dispute-raise-modal-reason"]', reason);
 
     // Click "Raise Dispute".
@@ -61,7 +64,7 @@ test.describe("raise dispute flow (#1131)", () => {
   });
 
   test("raise dispute as client", async ({ page }) => {
-    const { raiseJobClient, CLIENT } = await import("../fixtures/raise");
+    const { raiseJobClient, CLIENT } = await import("./fixtures/raise");
 
     await mockWallet(page, { address: CLIENT });
     await mockJobs(page, CLIENT, [raiseJobClient]);

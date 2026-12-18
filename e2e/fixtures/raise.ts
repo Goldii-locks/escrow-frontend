@@ -5,7 +5,7 @@
  * client can raise a dispute.
  */
 
-import type { MockJob } from "../support/mockApi";
+import type { MockJob } from "../support/flowMockApi";
 
 export const FREELANCER = "G" + "A".repeat(53) + "WYW";
 export const CLIENT = "G" + "B".repeat(53) + "WYW";
@@ -17,9 +17,7 @@ export const raiseJob: MockJob = {
   freelancer: FREELANCER,
   arbiter: ARBITER,
   funded: true,
-  milestones: [
-    { index: 0, amount: "250000000", status: "Delivered" },
-  ],
+  milestones: [{ index: 0, amount: "250000000", status: "Delivered" }],
   tokenSymbol: "USDC",
   tokenDecimals: 7,
   role: "freelancer",
