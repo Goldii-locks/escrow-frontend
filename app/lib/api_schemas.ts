@@ -187,6 +187,8 @@ export const JobListResponseSchema = z.discriminatedUnion("success", [
       total: z.number(),
       page: z.number(),
       limit: z.number(),
+      // Present when the backend pages with cursors (#1125).
+      nextCursor: z.string().nullable().optional(),
     }),
   }),
   z.object({

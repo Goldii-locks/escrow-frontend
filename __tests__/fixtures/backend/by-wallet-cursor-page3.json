@@ -1,0 +1,52 @@
+{
+  "success": true,
+  "data": {
+    "jobs": [
+      {
+        "id": "C0000000000000000000000000000000000000000000000000000000000000007",
+        "client": "GOTHERCLIENT1234567890123456789012345678901234567890CD",
+        "freelancer": "GFREELANCERADDR312345678901234567890123456789012345",
+        "arbiter": "GARBITERADDR1234567890123456789012345678901234567890",
+        "funded": true,
+        "milestones": [{ "index": 0, "amount": "100000000", "status": "Released" }],
+        "tokenSymbol": "XLM",
+        "tokenDecimals": 7,
+        "role": "freelancer",
+        "latestEventType": "milestone_released",
+        "latestEventAt": "2026-01-09T10:00:00Z",
+        "latestLedger": 2999994
+      },
+      {
+        "id": "C0000000000000000000000000000000000000000000000000000000000000008",
+        "client": "GCLIENTADDR1234567890123456789012345678901234567890AB",
+        "freelancer": "GFREELANCERADDR512345678901234567890123456789012345",
+        "arbiter": "GARBITERADDR1234567890123456789012345678901234567890",
+        "funded": false,
+        "milestones": [{ "index": 0, "amount": "400000000", "status": "Pending" }],
+        "tokenSymbol": "USDC",
+        "tokenDecimals": 7,
+        "role": "client",
+        "latestEventType": "created",
+        "latestEventAt": "2026-01-08T10:00:00Z",
+        "latestLedger": 2999993
+      },
+      {
+        "id": "C0000000000000000000000000000000000000000000000000000000000000009",
+        "client": "GOTHERCLIENT1234567890123456789012345678901234567890CD",
+        "freelancer": "GFREELANCERADDR412345678901234567890123456789012345",
+        "arbiter": "GARBITERADDR1234567890123456789012345678901234567890",
+        "funded": true,
+        "milestones": [{ "index": 0, "amount": "600000000", "status": "Pending" }],
+        "tokenSymbol": "XLM",
+        "tokenDecimals": 7,
+        "role": "freelancer",
+        "latestEventType": "created",
+        "latestEventAt": "2026-01-07T10:00:00Z",
+        "latestLedger": 2999992
+      }
+    ],
+    "page": 3,
+    "limit": 3,
+    "total": 10
+  }
+}
