@@ -11,6 +11,7 @@ import { formatBaseUnits, parseDecimalToBaseUnits } from "@/app/lib/amounts";
 import { getClaimEligibility, CLAIM_UNKNOWN_DEADLINE_NOTE } from "@/app/lib/claimEligibility";
 import { canApprove, canMarkDelivered, canResolveDispute } from "@/app/lib/milestone_actions";
 import ReleaseConfirmModal from "@/app/components/ReleaseConfirmModal";
+import DisputeEvidenceList from "@/app/components/DisputeEvidenceList";
 import { useLedgerNow } from "@/app/hooks/useLedgerNow";
 import { formatFeeBps, getArbiterResolutionBreakdown } from "@/app/lib/arbiter_fee";
 
@@ -145,6 +146,14 @@ interface Props {
   evidenceState?: { remainingSlots: number; submitted: number } | null;
   /** Open the evidence-attach flow for this disputed milestone. */
   onAddEvidence?: (index: number) => void;
+  /**
+   * Contract id of the job this milestone belongs to (#1107). When present on
+   * a Disputed milestone, the submitted-evidence list is shown beneath the
+   * card summary; it is fetched lazily when expanded.
+   */
+  contractId?: string | null;
+  /** Connected wallet address, used to mark the viewer's own evidence ("you"). */
+  currentAddress?: string | null;
 }
 
 const statusColor: Record<string, string> = {
@@ -248,6 +257,8 @@ export default function MilestoneCard({
   deliverableHashMatch = null,
   evidenceState = null,
   onAddEvidence,
+  contractId = null,
+  currentAddress = null,
   ...unusedProps
 }: Props) {
   void unusedProps;
@@ -735,6 +746,15 @@ export default function MilestoneCard({
         >
           {acceptanceMessage}
         </p>
+      )}
+
+      {/* Submitted-evidence list (#1107): only on Disputed milestones, fetched when expanded. */}
+      {milestone.status === "Disputed" && contractId && (
+        <DisputeEvidenceList
+          contractId={contractId}
+          milestoneIndex={milestone.index}
+          currentAddress={currentAddress}
+        />
       )}
 
       {milestone.status === "Disputed" && evidenceState && (

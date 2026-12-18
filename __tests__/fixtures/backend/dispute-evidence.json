@@ -1,0 +1,21 @@
+{
+  "success": true,
+  "data": [
+    {
+      "evidenceHash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "evidence_hash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "submitter": "GAAZI4TPJWRVOBU7L5EANW5YQ6P5Z5TQ5J5T5J5T5J5T5J5T5J5T5J5T5",
+      "timestamp": 1765700000,
+      "ledger": 1234567,
+      "txHash": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+    },
+    {
+      "evidenceHash": "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e1fca7e58b8d",
+      "evidence_hash": "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e1fca7e58b8d",
+      "submitter": "GBNZKBTLQKPE7WK5PYZ5Q5Q5Q5Q5Q5Q5Q5Q5Q5Q5Q5Q5Q5Q5Q5Q5Q",
+      "timestamp": 1765786400,
+      "ledger": 1234600,
+      "txHash": null
+    }
+  ]
+}
