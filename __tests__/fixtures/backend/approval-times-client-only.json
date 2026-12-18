@@ -1,0 +1,18 @@
+{
+  "success": true,
+  "data": {
+    "address": "GCLIENT1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "asClient": {
+      "count": 3,
+      "averageSeconds": 86400,
+      "medianSeconds": 43200,
+      "autoReleased": 1
+    },
+    "asFreelancer": {
+      "count": 0,
+      "averageSeconds": null,
+      "medianSeconds": null,
+      "autoReleased": 0
+    }
+  }
+}
