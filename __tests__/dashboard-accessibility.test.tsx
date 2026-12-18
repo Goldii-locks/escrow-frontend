@@ -180,7 +180,7 @@ describe("Dashboard — accessibility compliance (ARIA, keyboard, semantic HTML)
       render(<Dashboard />);
 
       await waitFor(() => {
-        const allTab = screen.getByRole("button", { name: /Filter jobs: All/i });
+        const allTab = screen.getByRole("button", { name: /^Filter jobs: All$/i });
         const clientTab = screen.getByRole("button", { name: /Filter jobs: As Client/i });
         expect(allTab).toBeInTheDocument();
         expect(clientTab).toBeInTheDocument();
@@ -205,7 +205,7 @@ describe("Dashboard — accessibility compliance (ARIA, keyboard, semantic HTML)
       render(<Dashboard />);
 
       await waitFor(() => {
-        const allTab = screen.getByRole("button", { name: /Filter jobs: All/i });
+        const allTab = screen.getByRole("button", { name: /^Filter jobs: All$/i });
         expect(allTab).toHaveAttribute("aria-pressed", "true");
       });
     });
@@ -1028,7 +1028,7 @@ describe("Dashboard — accessibility compliance (ARIA, keyboard, semantic HTML)
       render(<Dashboard />);
 
       await waitFor(() => {
-        const activeTab = screen.getByRole("button", { name: /Filter jobs: All/i });
+        const activeTab = screen.getByRole("button", { name: /^Filter jobs: All$/i });
         expect(activeTab).toHaveClass("bg-accent", "text-text-primary");
       });
     });

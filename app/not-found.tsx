@@ -13,6 +13,7 @@
 import Link from "next/link";
 import LandingNav from "@/app/components/LandingNav";
 import LandingLogo from "@/app/components/LandingLogo";
+import "./landing.css";
 
 export const metadata = {
   title: "Page not found · Milestone Escrow",

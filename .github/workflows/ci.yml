@@ -72,6 +72,9 @@ jobs:
 
       - name: Build
         run: npm run build
+        env:
+          # A placeholder factory so the create-job e2e flow has a contract to call.
+          NEXT_PUBLIC_FACTORY_CONTRACT_ID: CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526
 
       - name: Bundle size budget
         run: node scripts/bundle-size.mjs

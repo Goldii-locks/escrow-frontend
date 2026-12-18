@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useWallet } from "@/app/context/WalletContext";
 import Navbar from "@/app/components/Navbar";
 import MilestoneCard from "@/app/components/MilestoneCard";
@@ -10,8 +11,12 @@ import LoadingSkeleton from "@/app/components/LoadingSkeleton";
 import EmptyStateCard from "@/app/components/EmptyStateCard";
 import JobActivityTimeline from "@/app/components/JobActivityTimeline";
 import NeedsActionPanel from "@/app/components/NeedsActionPanel";
-import DisputeRaiseModal from "@/app/components/DisputeRaiseModal";
-import BatchApproveModal from "@/app/components/BatchApproveModal";
+const DisputeRaiseModal = dynamic(() => import("@/app/components/DisputeRaiseModal"), {
+  ssr: false,
+});
+const BatchApproveModal = dynamic(() => import("@/app/components/BatchApproveModal"), {
+  ssr: false,
+});
 import RecoverExcessFunds from "@/app/components/RecoverExcessFunds";
 import ApprovalSpeedSummary from "@/app/components/ApprovalSpeedSummary";
 import WalletActivityPanel from "@/app/components/WalletActivityPanel";
@@ -19,7 +24,11 @@ import { ArbiterPanelPlaceholder } from "@/app/components/ArbiterActionPanel";
 import { getArbiterJobEmptyState } from "@/app/lib/arbiter_action_panel";
 import { useActionStates } from "@/app/hooks/useActionStates";
 import { BACKEND_URL, runContractAction, submitContractTransaction } from "@/app/lib/transactions";
-import { fetchJobStateFromContract, isIndexerStale } from "@/app/lib/contract_job_state";
+import {
+  fetchCurrentLedger,
+  fetchJobStateFromContract,
+  isIndexerStale,
+} from "@/app/lib/contract_job_state";
 import JobAcceptancePanel from "@/app/components/JobAcceptancePanel";
 import {
   acceptanceBlockedMessage,
@@ -34,10 +43,14 @@ import {
 } from "@/app/lib/batchAutoRelease";
 import EscrowLockBanner from "@/app/components/EscrowLockBanner";
 import { getEscrowLockState } from "@/app/lib/escrow_lock_state";
-import DeliverableAttachModal from "@/app/components/DeliverableAttachModal";
-import AddEvidenceModal from "@/app/components/AddEvidenceModal";
+const DeliverableAttachModal = dynamic(() => import("@/app/components/DeliverableAttachModal"), {
+  ssr: false,
+});
+const AddEvidenceModal = dynamic(() => import("@/app/components/AddEvidenceModal"), { ssr: false });
 import RefundPanel from "@/app/components/RefundPanel";
-import RefundConfirmModal from "@/app/components/RefundConfirmModal";
+const RefundConfirmModal = dynamic(() => import("@/app/components/RefundConfirmModal"), {
+  ssr: false,
+});
 import {
   JobListResponseSchema,
   JobDetailResponseSchema,
@@ -56,7 +69,7 @@ import {
   setJobLabel,
   shortAddress,
 } from "@/app/lib/job_list_summary";
-import { hashDisputeReason } from "@/app/lib/dispute_reason";
+import { hashDisputeReason, hashResolutionDecision } from "@/app/lib/dispute_reason";
 import DisputeReasonBackupPanel from "@/app/components/DisputeReasonBackupPanel";
 import { canFund } from "@/app/lib/milestone_actions";
 import { storeDeliverable, type DeliverablePayload } from "@/app/lib/deliverable_store";
@@ -71,6 +84,7 @@ import {
   validateBatchSelection,
 } from "@/app/lib/batch_approval";
 import { buildSweepExcessArgs } from "@/app/lib/sweep_excess";
+import { getSafeStorage } from "@/app/lib/safe_storage";
 
 /** Parsed job-list page returned by fetchJobs / fetchJobsData. */
 type JobsPage = ReturnType<typeof parsePageResponse>;
@@ -130,11 +144,32 @@ export default function Dashboard() {
    */
   const [jobAcceptance, setJobAcceptance] = useState<Record<string, JobAcceptance | null>>({});
   const [page, setPage] = useState(1);
-  const [limit] = useState(5);
+  const [limit, setLimit] = useState(() => {
+    const stored = getSafeStorage().getItem("dashboard_page_size");
+    const parsed = stored ? Number(stored) : NaN;
+    return [5, 10, 25, 50].includes(parsed) ? parsed : 5;
+  });
   const [total, setTotal] = useState(0);
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
+  const [stateFilter, setStateFilter] = useState<"all" | "open" | "closed">("all");
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  /** Opaque cursor stack for cursor-based paging (#1125). cursors[i] is the
+   * cursor param used to fetch page i+1. cursors[0] is null (first page). */
+  const [cursorStack, setCursorStack] = useState<Array<string | null>>([null]);
+  const [cursorIndex, setCursorIndex] = useState(0);
+  /** nextCursor from the last response (null = no more pages). */
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  /** Whether the backend returned nextCursor, meaning cursor paging is active. */
+  const [cursorMode, setCursorMode] = useState(false);
+  // Mirrors of the cursor state so fetchJobsData can read the latest values
+  // without refetching every time paging bookkeeping changes.
+  const cursorModeRef = useRef(false);
+  const cursorStackRef = useRef<Array<string | null>>([null]);
+  useEffect(() => {
+    cursorModeRef.current = cursorMode;
+    cursorStackRef.current = cursorStack;
+  }, [cursorMode, cursorStack]);
   const [disputeModalOpen, setDisputeModalOpen] = useState(false);
   const [disputeMilestoneIndex, setDisputeMilestoneIndex] = useState<number | null>(null);
   // #804: the contract only ever sees the reason's hash. This is the one
@@ -209,7 +244,9 @@ export default function Dashboard() {
   const pollBackoffRef = useRef(1);
   // ─────────────────────────────────────────────────────────────────────────
 
-  const totalPages = Math.max(1, Math.ceil((total || jobs.length || 1) / limit));
+  const totalPages = cursorMode
+    ? Math.max(1, cursorStack.length)
+    : Math.max(1, Math.ceil((total || jobs.length || 1) / limit));
 
   /**
    * Client-side search filter (#684). Filters the loaded jobs by substring
@@ -253,18 +290,25 @@ export default function Dashboard() {
     const requestId = jobsRequestIdRef.current;
 
     try {
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: String(limit),
-      });
+      const params = new URLSearchParams();
 
-      if (roleFilter !== "all") {
-        params.set("role", roleFilter);
+      if (cursorModeRef.current) {
+        // Cursor-based paging: send the cursor for the current page (null = first page).
+        const cursor = cursorStackRef.current[cursorIndex];
+        if (cursor) params.set("cursor", cursor);
+        // Backend search (q) instead of client-side filtering.
+        const q = searchQuery.trim();
+        if (q) params.set("q", q);
+        if (roleFilter !== "all") params.set("role", roleFilter);
+        if (stateFilter !== "all") params.set("state", stateFilter);
+        params.set("limit", String(limit));
+      } else {
+        // Numbered pages with local search (legacy backend without nextCursor).
+        params.set("page", String(page));
+        params.set("limit", String(limit));
+        if (roleFilter !== "all") params.set("role", roleFilter);
+        if (stateFilter !== "all") params.set("state", stateFilter);
       }
-
-      // Search is now handled client-side (#684): the backend ignored the
-      // contractId param and only exact 56-char contract IDs could match.
-      // We filter the loaded jobs by substring instead.
 
       const res = await fetch(
         `${BACKEND_URL}/api/jobs/by-wallet/${encodeURIComponent(address)}?${params.toString()}`,
@@ -301,6 +345,13 @@ export default function Dashboard() {
       setError(null);
       const parsed = parsePageResponse(data);
 
+      // Detect cursor mode: backend returns nextCursor → cursor paging active.
+      // Stay in cursor mode on the last page (no nextCursor); only fall back to
+      // numbered pages when the first page comes back without one.
+      if (parsed.nextCursor !== null) setCursorMode(true);
+      else if (cursorIndex === 0) setCursorMode(false);
+      setNextCursor(parsed.nextCursor ?? null);
+
       // ── Identical-data backoff (#581) ──────────────────────────────────
       // Fingerprint: total count + first job id + last job id (cheap proxy
       // for "the list changed"). Reset backoff on any change.
@@ -319,7 +370,18 @@ export default function Dashboard() {
       // ──────────────────────────────────────────────────────────────────
 
       setJobs(parsed.jobs);
-      setPage(parsed.page || page);
+
+      if (cursorModeRef.current || parsed.nextCursor !== null) {
+        // Extend the cursor stack when we reach the end of the stack with a
+        // new nextCursor. cursorIndex is only moved by handleNewer/handleOlder.
+        if (parsed.nextCursor && cursorIndex === cursorStackRef.current.length - 1) {
+          setCursorStack((prev) => [...prev, parsed.nextCursor]);
+        } else if (!parsed.nextCursor && cursorIndex === cursorStackRef.current.length - 1) {
+          // Last page: no new cursor to push.
+        }
+      } else {
+        setPage(parsed.page || page);
+      }
       setTotal(parsed.total);
 
       setExpandedJobId((previous) => {
@@ -342,7 +404,7 @@ export default function Dashboard() {
       setExpandedJobId(null);
       return null;
     }
-  }, [address, page, limit, roleFilter]);
+  }, [address, page, limit, roleFilter, stateFilter, searchQuery, cursorIndex]);
 
   /** fetchJobs wraps fetchJobsData (#826) and also returns the parsed page. */
   const fetchJobs = useCallback(async (): Promise<JobsPage | null> => {
@@ -410,12 +472,12 @@ export default function Dashboard() {
           candidate = normalizeJob(payload.data);
 
           // If the indexer ledger is stale, prefer fresh contract state (#895).
-          if (candidate && isIndexerStale(candidate.latestLedger, undefined)) {
-            // latestLedger alone is enough signal when no currentLedger is
-            // available; treat values older than STALE_LEDGER_THRESHOLD as
-            // stale relative to the tip.  When the backend sends a
-            // currentLedger field in the future it can be threaded through here.
-            candidate = null;
+          // Fetch the RPC tip so we can make a real comparison (#1034).
+          if (candidate) {
+            const currentLedger = await fetchCurrentLedger({ signal: controller.signal });
+            if (isIndexerStale(candidate.latestLedger, currentLedger)) {
+              candidate = null;
+            }
           }
         }
 
@@ -1068,10 +1130,13 @@ export default function Dashboard() {
   const handleResolveDispute = async (index: number, releaseToFreelancer: boolean) => {
     if (!address || !expandedJobId) return;
 
+    // #1095: the contract requires a 32-byte decision_hash commitment.
+    const decisionHash = await hashResolutionDecision(expandedJobId, index, releaseToFreelancer);
     await executeTx(actionKey(expandedJobId, "resolve", index), "resolve_dispute", [
       { type: "address", value: address },
       { type: "u32", value: index.toString() },
       { type: "bool", value: releaseToFreelancer },
+      { type: "bytes", value: decisionHash },
     ]);
   };
 
@@ -1172,6 +1237,48 @@ export default function Dashboard() {
     event.preventDefault();
     setPage(1);
     setSearchQuery(searchInput.trim());
+    // Reset cursor when the query changes (#1125).
+    if (cursorMode) {
+      setCursorStack([null]);
+      setCursorIndex(0);
+      setNextCursor(null);
+    }
+  };
+
+  const handleStateFilter = (next: "all" | "open" | "closed") => {
+    setStateFilter(next);
+    setPage(1);
+    // Reset cursor when the state filter changes (#1125).
+    if (cursorMode) {
+      setCursorStack([null]);
+      setCursorIndex(0);
+      setNextCursor(null);
+    }
+  };
+
+  const handlePageSize = (value: string) => {
+    const parsed = Number(value);
+    if ([5, 10, 25, 50].includes(parsed)) {
+      setLimit(parsed);
+      getSafeStorage().setItem("dashboard_page_size", String(parsed));
+      setPage(1);
+      // Reset cursor when page size changes (#1125).
+      if (cursorMode) {
+        setCursorStack([null]);
+        setCursorIndex(0);
+        setNextCursor(null);
+      }
+    }
+  };
+
+  const handleNewer = () => {
+    if (!nextCursor) return;
+    setCursorIndex((prev) => prev + 1);
+  };
+
+  const handleOlder = () => {
+    if (cursorIndex <= 0) return;
+    setCursorIndex((prev) => prev - 1);
   };
 
   return (
@@ -1263,6 +1370,12 @@ export default function Dashboard() {
                     onClick={() => {
                       setRoleFilter(role.id);
                       setPage(1);
+                      // Reset cursor when the role filter changes (#1125).
+                      if (cursorMode) {
+                        setCursorStack([null]);
+                        setCursorIndex(0);
+                        setNextCursor(null);
+                      }
                     }}
                     aria-pressed={active}
                     aria-label={`Filter jobs: ${role.label}`}
@@ -1278,6 +1391,51 @@ export default function Dashboard() {
               })}
             </div>
 
+            <div
+              className="flex flex-wrap gap-2 sm:gap-3"
+              role="group"
+              aria-label="Filter jobs by state"
+            >
+              {[
+                { id: "all", label: "All" },
+                { id: "open", label: "Open" },
+                { id: "closed", label: "Closed" },
+              ].map((state) => {
+                const active = stateFilter === state.id;
+                return (
+                  <button
+                    key={state.id}
+                    type="button"
+                    onClick={() => handleStateFilter(state.id as "all" | "open" | "closed")}
+                    aria-pressed={active}
+                    aria-label={`Filter jobs: ${state.label} state`}
+                    className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page ${
+                      active
+                        ? "bg-accent border-accent-soft text-text-primary focus-visible:ring-accent-soft"
+                        : "bg-surface-card border-border-subtle text-text-secondary hover:text-text-primary hover:border-border-hover hover:bg-surface-field active:bg-surface-raised focus-visible:ring-accent-soft"
+                    }`}
+                  >
+                    {state.label}
+                  </button>
+                );
+              })}
+              <label htmlFor="page-size-select" className="sr-only">
+                Page size
+              </label>
+              <select
+                id="page-size-select"
+                value={String(limit)}
+                onChange={(event) => handlePageSize(event.target.value)}
+                aria-label="Jobs per page"
+                className="px-2 py-1 sm:py-1.5 rounded-lg border border-border-subtle bg-surface-card text-xs sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page"
+              >
+                {[5, 10, 25, 50].map((size) => (
+                  <option key={size} value={String(size)}>
+                    {size} per page
+                  </option>
+                ))}
+              </select>
+            </div>
             {fetchLoading && !error ? (
               <LoadingSkeleton />
             ) : error ? (
@@ -1738,58 +1896,95 @@ export default function Dashboard() {
                   })}
                 </div>
 
-                <nav
-                  className="flex flex-col xs:flex-row items-center justify-between gap-3 overflow-x-auto"
-                  aria-label="Pagination navigation"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    disabled={page <= 1}
-                    className="w-full xs:w-auto px-3 py-2 rounded-lg border border-border-subtle bg-surface-card text-xs sm:text-sm transition-all duration-200 hover:bg-surface-field hover:border-border-hover active:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-surface-card disabled:hover:border-border-subtle"
-                    aria-label={`Previous page, current page is ${page} of ${totalPages}`}
+                {cursorMode ? (
+                  <nav
+                    className="flex flex-col xs:flex-row items-center justify-between gap-3 overflow-x-auto"
+                    aria-label="Pagination navigation"
                   >
-                    Previous
-                  </button>
+                    <button
+                      type="button"
+                      onClick={handleOlder}
+                      disabled={cursorIndex <= 0}
+                      className="w-full xs:w-auto px-3 py-2 rounded-lg border border-border-subtle bg-surface-card text-xs sm:text-sm transition-all duration-200 hover:bg-surface-field hover:border-border-hover active:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-surface-card disabled:hover:border-border-subtle"
+                      aria-label={`Older jobs, current page is ${cursorIndex + 1} of ${totalPages}`}
+                    >
+                      Older
+                    </button>
 
-                  <div
-                    className="flex items-center gap-1 sm:gap-2 overflow-x-auto"
-                    aria-label="Pagination buttons"
-                    role="group"
-                  >
-                    {paginationButtons.map((value) => {
-                      const active = value === page;
-                      return (
-                        <button
-                          key={value}
-                          type="button"
-                          onClick={() => setPage(value)}
-                          aria-current={active ? "page" : undefined}
-                          aria-label={
-                            active ? `Current page, page ${value}` : `Go to page ${value}`
-                          }
-                          className={`h-8 min-w-8 px-1.5 sm:px-2 rounded-md text-xs sm:text-sm border whitespace-nowrap transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page ${
-                            active
-                              ? "bg-accent border-accent-soft text-text-primary focus-visible:ring-accent-soft"
-                              : "bg-surface-card border-border-subtle text-text-secondary hover:bg-surface-field hover:border-border-hover active:bg-surface-raised focus-visible:ring-accent-soft"
-                          }`}
-                        >
-                          {value}
-                        </button>
-                      );
-                    })}
-                  </div>
+                    <div
+                      className="flex items-center gap-1 sm:gap-2 overflow-x-auto"
+                      aria-label="Page indicator"
+                      role="group"
+                    >
+                      <span className="text-xs sm:text-sm text-text-muted">
+                        Page {cursorIndex + 1} of {totalPages}
+                      </span>
+                    </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    disabled={page >= totalPages}
-                    className="w-full xs:w-auto px-3 py-2 rounded-lg border border-border-subtle bg-surface-card text-xs sm:text-sm transition-all duration-200 hover:bg-surface-field hover:border-border-hover active:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-surface-card disabled:hover:border-border-subtle"
-                    aria-label={`Next page, current page is ${page} of ${totalPages}`}
+                    <button
+                      type="button"
+                      onClick={handleNewer}
+                      disabled={!nextCursor}
+                      className="w-full xs:w-auto px-3 py-2 rounded-lg border border-border-subtle bg-surface-card text-xs sm:text-sm transition-all duration-200 hover:bg-surface-field hover:border-border-hover active:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-surface-card disabled:hover:border-border-subtle"
+                      aria-label={`Newer jobs, current page is ${cursorIndex + 1} of ${totalPages}`}
+                    >
+                      Newer
+                    </button>
+                  </nav>
+                ) : (
+                  <nav
+                    className="flex flex-col xs:flex-row items-center justify-between gap-3 overflow-x-auto"
+                    aria-label="Pagination navigation"
                   >
-                    Next
-                  </button>
-                </nav>
+                    <button
+                      type="button"
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      disabled={page <= 1}
+                      className="w-full xs:w-auto px-3 py-2 rounded-lg border border-border-subtle bg-surface-card text-xs sm:text-sm transition-all duration-200 hover:bg-surface-field hover:border-border-hover active:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-surface-card disabled:hover:border-border-subtle"
+                      aria-label={`Previous page, current page is ${page} of ${totalPages}`}
+                    >
+                      Previous
+                    </button>
+
+                    <div
+                      className="flex items-center gap-1 sm:gap-2 overflow-x-auto"
+                      aria-label="Pagination buttons"
+                      role="group"
+                    >
+                      {paginationButtons.map((value) => {
+                        const active = value === page;
+                        return (
+                          <button
+                            key={value}
+                            type="button"
+                            onClick={() => setPage(value)}
+                            aria-current={active ? "page" : undefined}
+                            aria-label={
+                              active ? `Current page, page ${value}` : `Go to page ${value}`
+                            }
+                            className={`h-8 min-w-8 px-1.5 sm:px-2 rounded-md text-xs sm:text-sm border whitespace-nowrap transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page ${
+                              active
+                                ? "bg-accent border-accent-soft text-text-primary focus-visible:ring-accent-soft"
+                                : "bg-surface-card border-border-subtle text-text-secondary hover:bg-surface-field hover:border-border-hover active:bg-surface-raised focus-visible:ring-accent-soft"
+                            }`}
+                          >
+                            {value}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      disabled={page >= totalPages}
+                      className="w-full xs:w-auto px-3 py-2 rounded-lg border border-border-subtle bg-surface-card text-xs sm:text-sm transition-all duration-200 hover:bg-surface-field hover:border-border-hover active:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-surface-card disabled:hover:border-border-subtle"
+                      aria-label={`Next page, current page is ${page} of ${totalPages}`}
+                    >
+                      Next
+                    </button>
+                  </nav>
+                )}
               </div>
             )}
           </div>

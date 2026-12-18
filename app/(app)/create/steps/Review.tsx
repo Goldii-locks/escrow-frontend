@@ -15,7 +15,7 @@ export default function Review({ form }: { form: CreateJobForm }) {
       id="review"
       title="Review"
       description="Confirm the job has enough structure before sending the transaction."
-      focusLabel="Focus Review section"
+      focusLabel="Focus section: Review"
       onActivate={() => setActiveSection("review")}
     >
       <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3" data-testid="review-summary">

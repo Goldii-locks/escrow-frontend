@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useDisputeViewport } from "@/app/hooks/useDisputeViewport";
 import {
   DISPUTE_MODAL_CLASSES,
@@ -82,6 +82,9 @@ export default function DisputeRaiseModal({
   const viewport = useDisputeViewport();
   const layout = getDisputeModalLayout(viewport);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
+
   const [reason, setReason] = useState("");
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -94,6 +97,71 @@ export default function DisputeRaiseModal({
     milestoneNumber == null ? "Raise a Dispute" : `Raise Dispute - Milestone ${milestoneNumber}`;
   const dialogLabel =
     milestoneNumber == null ? "Raise a dispute" : `Raise dispute for Milestone ${milestoneNumber}`;
+
+  // Capture the element that opened the modal so focus can return on close.
+  useEffect(() => {
+    if (isOpen) {
+      triggerRef.current = document.activeElement as HTMLElement | null;
+    }
+  }, [isOpen]);
+
+  // Move focus into the dialog when it opens; return it on close.
+  useEffect(() => {
+    if (!isOpen) {
+      triggerRef.current?.focus();
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      if (!dialogRef.current) return;
+      const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      focusable[0]?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isOpen]);
+
+  // Escape key: close unless busy.
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (busy) return;
+      e.preventDefault();
+      onClose();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, busy, onClose]);
+
+  // Tab trap: keep focus inside the dialog.
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleTab = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || !dialogRef.current) return;
+      const focusable = Array.from(
+        dialogRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey) {
+        if (document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else {
+        if (document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", handleTab);
+    return () => document.removeEventListener("keydown", handleTab);
+  }, [isOpen]);
 
   const handleReasonChange = useCallback((value: string) => {
     setReason(value);
@@ -138,6 +206,7 @@ export default function DisputeRaiseModal({
 
   return (
     <div
+      ref={dialogRef}
       data-testid="dispute-raise-modal"
       data-viewport={layout.viewport}
       role="dialog"

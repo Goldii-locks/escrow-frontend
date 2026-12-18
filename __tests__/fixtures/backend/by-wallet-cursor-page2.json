@@ -1,0 +1,56 @@
+{
+  "success": true,
+  "data": {
+    "jobs": [
+      {
+        "id": "C0000000000000000000000000000000000000000000000000000000000000004",
+        "client": "GCLIENTADDR1234567890123456789012345678901234567890AB",
+        "freelancer": "GFREELANCERADDR312345678901234567890123456789012345",
+        "arbiter": "GARBITERADDR1234567890123456789012345678901234567890",
+        "funded": true,
+        "milestones": [{ "index": 0, "amount": "750000000", "status": "Pending" }],
+        "tokenSymbol": "XLM",
+        "tokenDecimals": 7,
+        "role": "client",
+        "latestEventType": "created",
+        "latestEventAt": "2026-01-12T10:00:00Z",
+        "latestLedger": 2999997
+      },
+      {
+        "id": "C0000000000000000000000000000000000000000000000000000000000000005",
+        "client": "GOTHERCLIENT1234567890123456789012345678901234567890CD",
+        "freelancer": "GFREELANCERADDR212345678901234567890123456789012345",
+        "arbiter": "GARBITERADDR1234567890123456789012345678901234567890",
+        "funded": false,
+        "milestones": [
+          { "index": 0, "amount": "200000000", "status": "Pending" },
+          { "index": 1, "amount": "300000000", "status": "Delivered" }
+        ],
+        "tokenSymbol": "USDC",
+        "tokenDecimals": 7,
+        "role": "freelancer",
+        "latestEventType": "created",
+        "latestEventAt": "2026-01-11T10:00:00Z",
+        "latestLedger": 2999996
+      },
+      {
+        "id": "C0000000000000000000000000000000000000000000000000000000000000006",
+        "client": "GCLIENTADDR1234567890123456789012345678901234567890AB",
+        "freelancer": "GFREELANCERADDR412345678901234567890123456789012345",
+        "arbiter": "GARBITERADDR1234567890123456789012345678901234567890",
+        "funded": true,
+        "milestones": [{ "index": 0, "amount": "1000000000", "status": "Disputed" }],
+        "tokenSymbol": "USDC",
+        "tokenDecimals": 7,
+        "role": "client",
+        "latestEventType": "dispute_raised",
+        "latestEventAt": "2026-01-10T10:00:00Z",
+        "latestLedger": 2999995
+      }
+    ],
+    "page": 2,
+    "limit": 3,
+    "total": 10,
+    "nextCursor": "eyJpIjoyLCJjIjoiQy4uLiJ9"
+  }
+}
