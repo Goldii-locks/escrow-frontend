@@ -359,6 +359,94 @@ describe("RecoverExcessFunds (#1048)", () => {
     });
   });
 
+  // ── Focus management (#1047) ────────────────────────────────────────────────
+
+  describe("focus management (#1047)", () => {
+    // Helper: set up a row in the "available" state so the recover button renders.
+    function setupAvailableJob() {
+      previewByToken({ [JOB_TOKEN]: { status: "available", amount: BigInt(25_000_000) } });
+      return renderPanel();
+    }
+
+    it("1 – open: pressing Enter on the recover button moves focus into the confirmation group", async () => {
+      const user = userEvent.setup();
+      setupAvailableJob();
+
+      // Wait for the recover button to appear, then tab to it and press Enter.
+      const recoverBtn = await screen.findByTestId("sweep-button-job");
+      recoverBtn.focus();
+      await user.keyboard("{Enter}");
+
+      const group = screen.getByTestId("sweep-confirm-job");
+      expect(group.contains(document.activeElement)).toBe(true);
+    });
+
+    it("2 – cancel: activating Cancel returns focus to the recover button", async () => {
+      const user = userEvent.setup();
+      setupAvailableJob();
+
+      // Open the confirmation.
+      const recoverBtn = await screen.findByTestId("sweep-button-job");
+      recoverBtn.focus();
+      await user.keyboard("{Enter}");
+
+      // Press Enter on Cancel (focus is now inside the group; Tab to Cancel then Enter).
+      const cancelBtn = screen.getByRole("button", { name: "Cancel" });
+      cancelBtn.focus();
+      await user.keyboard("{Enter}");
+
+      const restoredBtn = screen.getByTestId("sweep-button-job");
+      expect(document.activeElement).toBe(restoredBtn);
+    });
+
+    it("3 – no focus theft: mounting the component does not move focus into a confirmation", async () => {
+      previewByToken({ [JOB_TOKEN]: { status: "available", amount: BigInt(25_000_000) } });
+      // Focus something outside the component before rendering.
+      const outside = document.createElement("button");
+      document.body.appendChild(outside);
+      outside.focus();
+
+      renderPanel();
+
+      // After mount (and the initial preview resolves) focus must still be on
+      // the external element, not inside any confirmation group.
+      await screen.findByTestId("sweep-button-job"); // wait for preview to settle
+      expect(document.activeElement).toBe(outside);
+
+      document.body.removeChild(outside);
+    });
+
+    it("4 – per-row: cancelling an 'other' confirmation returns focus to the other recover button, not the job one", async () => {
+      const user = userEvent.setup();
+      previewByToken({
+        [JOB_TOKEN]: { status: "available", amount: BigInt(25_000_000) },
+        [OTHER_TOKEN]: { status: "available", amount: BigInt(1_500_000) },
+      });
+      validateTokenContract.mockResolvedValue({ valid: true, symbol: "USDC", decimals: 6 });
+      renderPanel();
+
+      // Open the other-token panel and trigger a check.
+      await user.click(screen.getByTestId("sweep-other-toggle"));
+      const input = screen.getByTestId("sweep-other-input");
+      await user.type(input, OTHER_TOKEN);
+      await user.click(screen.getByTestId("sweep-other-check"));
+
+      // Open the OTHER confirmation.
+      const otherRecoverBtn = await screen.findByTestId("sweep-button-other");
+      otherRecoverBtn.focus();
+      await user.keyboard("{Enter}");
+
+      // Cancel it.
+      const cancelBtn = screen.getByRole("button", { name: "Cancel" });
+      cancelBtn.focus();
+      await user.keyboard("{Enter}");
+
+      // Focus must return to the OTHER recover button, not the job one.
+      expect(document.activeElement).toBe(screen.getByTestId("sweep-button-other"));
+      expect(document.activeElement).not.toBe(screen.queryByTestId("sweep-button-job"));
+    });
+  });
+
   describe("pending and transaction status", () => {
     it("disables the button and shows progress while a sweep is pending", async () => {
       previewByToken({ [JOB_TOKEN]: { status: "available", amount: BigInt(25_000_000) } });
