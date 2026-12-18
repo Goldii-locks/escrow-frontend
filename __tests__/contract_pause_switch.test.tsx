@@ -1,19 +1,28 @@
+// @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ContractPauseSwitch from "@/app/components/ContractPauseSwitch";
 import {
+  MOCK_CONTRACT_PAUSE_STATE,
+  MOCK_CONTRACT_PAUSE_TRANSITIONS,
+} from "@/__tests__/fixtures/contract_pause_switch";
+import {
   CONTRACT_PAUSE_DESKTOP_MIN_WIDTH,
   CONTRACT_PAUSE_GRID_CLASSES,
   CONTRACT_PAUSE_TABLET_MIN_WIDTH,
-  MOCK_CONTRACT_PAUSE_STATE,
-  MOCK_CONTRACT_PAUSE_TRANSITIONS,
   classifyContractPauseViewport,
+  containsCodeTags,
+  CONTRACT_PAUSE_BADGES,
+  contractPauseErrorToast,
+  contractPauseSuccessToast,
   fetchContractPauseState,
+  getContractPauseBadge,
   getContractPauseGridLayout,
   getContractPauseGridLayoutForWidth,
   getContractPausePhaseLabel,
   getContractPauseReadouts,
   isContractPauseState,
+  sanitizePauseField,
 } from "@/app/lib/contract_pause_switch";
 
 /** Common device widths used across the layout assertions. */
@@ -47,19 +56,11 @@ describe("contract_pause_switch module", () => {
     it("classifies viewport widths onto the documented breakpoints", () => {
       expect(classifyContractPauseViewport(WIDTHS.phoneSmall)).toBe("mobile");
       expect(classifyContractPauseViewport(WIDTHS.phone)).toBe("mobile");
-      expect(classifyContractPauseViewport(CONTRACT_PAUSE_TABLET_MIN_WIDTH - 1)).toBe(
-        "mobile",
-      );
-      expect(classifyContractPauseViewport(CONTRACT_PAUSE_TABLET_MIN_WIDTH)).toBe(
-        "tablet",
-      );
+      expect(classifyContractPauseViewport(CONTRACT_PAUSE_TABLET_MIN_WIDTH - 1)).toBe("mobile");
+      expect(classifyContractPauseViewport(CONTRACT_PAUSE_TABLET_MIN_WIDTH)).toBe("tablet");
       expect(classifyContractPauseViewport(WIDTHS.tablet)).toBe("tablet");
-      expect(classifyContractPauseViewport(CONTRACT_PAUSE_DESKTOP_MIN_WIDTH - 1)).toBe(
-        "tablet",
-      );
-      expect(classifyContractPauseViewport(CONTRACT_PAUSE_DESKTOP_MIN_WIDTH)).toBe(
-        "desktop",
-      );
+      expect(classifyContractPauseViewport(CONTRACT_PAUSE_DESKTOP_MIN_WIDTH - 1)).toBe("tablet");
+      expect(classifyContractPauseViewport(CONTRACT_PAUSE_DESKTOP_MIN_WIDTH)).toBe("desktop");
       expect(classifyContractPauseViewport(WIDTHS.desktop)).toBe("desktop");
     });
 
@@ -67,9 +68,7 @@ describe("contract_pause_switch module", () => {
       expect(classifyContractPauseViewport(-1)).toBe("mobile");
       expect(classifyContractPauseViewport(Number.NaN)).toBe("mobile");
       expect(classifyContractPauseViewport(Number.POSITIVE_INFINITY)).toBe("mobile");
-      expect(
-        classifyContractPauseViewport("1024" as unknown as number),
-      ).toBe("mobile");
+      expect(classifyContractPauseViewport("1024" as unknown as number)).toBe("mobile");
     });
 
     it("widens the status grid one column per breakpoint", () => {
@@ -103,9 +102,7 @@ describe("contract_pause_switch module", () => {
     });
 
     it("resolves the layout straight from a pixel width", () => {
-      expect(getContractPauseGridLayoutForWidth(WIDTHS.tablet).viewport).toBe(
-        "tablet",
-      );
+      expect(getContractPauseGridLayoutForWidth(WIDTHS.tablet).viewport).toBe("tablet");
       expect(getContractPauseGridLayoutForWidth(WIDTHS.laptop).statusColumns).toBe(3);
     });
 
@@ -158,12 +155,9 @@ describe("contract_pause_switch module", () => {
       expect(screen.getByTestId("contract-pause-status-grid")).toHaveClass(
         "grid-cols-1",
         "sm:grid-cols-2",
-        "lg:grid-cols-3",
+        "lg:grid-cols-3"
       );
-      expect(screen.getByTestId("contract-pause-toggle")).toHaveClass(
-        "w-full",
-        "sm:w-auto",
-      );
+      expect(screen.getByTestId("contract-pause-toggle")).toHaveClass("w-full", "sm:w-auto");
     });
   });
 
@@ -175,9 +169,7 @@ describe("contract_pause_switch module", () => {
     it("exposes a complete mock freeze state", () => {
       expect(isContractPauseState(MOCK_CONTRACT_PAUSE_STATE)).toBe(true);
       expect(MOCK_CONTRACT_PAUSE_STATE.contractId).toMatch(/^C/);
-      expect(MOCK_CONTRACT_PAUSE_STATE.updatedAt).toMatch(
-        /^\d{4}-\d{2}-\d{2}T/,
-      );
+      expect(MOCK_CONTRACT_PAUSE_STATE.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
       expect(MOCK_CONTRACT_PAUSE_TRANSITIONS.length).toBeGreaterThan(0);
     });
 
@@ -185,9 +177,7 @@ describe("contract_pause_switch module", () => {
       expect(isContractPauseState(null)).toBe(false);
       expect(isContractPauseState("frozen")).toBe(false);
       expect(isContractPauseState({})).toBe(false);
-      expect(
-        isContractPauseState({ ...MOCK_CONTRACT_PAUSE_STATE, paused: "yes" }),
-      ).toBe(false);
+      expect(isContractPauseState({ ...MOCK_CONTRACT_PAUSE_STATE, paused: "yes" })).toBe(false);
       const incomplete: Record<string, unknown> = {
         ...MOCK_CONTRACT_PAUSE_STATE,
       };
@@ -213,42 +203,36 @@ describe("contract_pause_switch module", () => {
       expect(readouts.contractId).toBe(MOCK_CONTRACT_PAUSE_STATE.contractId);
     });
 
-    it("returns the mock state when the backend is unreachable", async () => {
+    it("returns null when the backend is unreachable (#629)", async () => {
       vi.stubGlobal(
         "fetch",
-        vi.fn(() => Promise.reject(new Error("network down"))),
+        vi.fn(() => Promise.reject(new Error("network down")))
       );
 
-      await expect(fetchContractPauseState()).resolves.toEqual(
-        MOCK_CONTRACT_PAUSE_STATE,
-      );
+      await expect(fetchContractPauseState()).resolves.toBeNull();
     });
 
-    it("returns the mock state when the backend payload is incomplete", async () => {
+    it("returns null when the backend payload is incomplete (#629)", async () => {
       vi.stubGlobal(
         "fetch",
         vi.fn(() =>
           Promise.resolve({
             ok: true,
             json: () => Promise.resolve({ paused: true }),
-          }),
-        ),
+          })
+        )
       );
 
-      await expect(fetchContractPauseState()).resolves.toEqual(
-        MOCK_CONTRACT_PAUSE_STATE,
-      );
+      await expect(fetchContractPauseState()).resolves.toBeNull();
     });
 
-    it("returns the mock state on a non-ok response", async () => {
+    it("returns null on a non-ok response (#629)", async () => {
       vi.stubGlobal(
         "fetch",
-        vi.fn(() => Promise.resolve({ ok: false, status: 503 })),
+        vi.fn(() => Promise.resolve({ ok: false, status: 503 }))
       );
 
-      await expect(fetchContractPauseState()).resolves.toEqual(
-        MOCK_CONTRACT_PAUSE_STATE,
-      );
+      await expect(fetchContractPauseState()).resolves.toBeNull();
     });
 
     it("returns a complete backend payload through a success envelope", async () => {
@@ -263,39 +247,39 @@ describe("contract_pause_switch module", () => {
           Promise.resolve({
             ok: true,
             json: () => Promise.resolve({ success: true, data: backendState }),
-          }),
-        ),
+          })
+        )
       );
 
       await expect(fetchContractPauseState()).resolves.toEqual(backendState);
     });
 
-    it("renders every readout from the mock state with no backend", async () => {
+    it("renders an error state when the backend is unreachable (#629)", async () => {
       vi.stubGlobal(
         "fetch",
-        vi.fn(() => Promise.reject(new Error("network down"))),
+        vi.fn(() => Promise.reject(new Error("network down")))
       );
 
       render(<ContractPauseSwitch />);
 
       await waitFor(() => {
-        expect(
-          screen.getByText(MOCK_CONTRACT_PAUSE_STATE.reason),
-        ).toBeInTheDocument();
+        expect(screen.getByTestId("contract-pause-error")).toBeInTheDocument();
       });
-
-      expect(
-        screen.getByText(MOCK_CONTRACT_PAUSE_STATE.contractId),
-      ).toBeInTheDocument();
-      expect(screen.getByText("Frozen")).toBeInTheDocument();
-      expect(screen.getByTestId("contract-pause-cell-reason")).toBeInTheDocument();
-      expect(
-        screen.getByTestId("contract-pause-cell-contract"),
-      ).toBeInTheDocument();
-      expect(screen.getByTestId("contract-pause-cell-updated")).toBeInTheDocument();
+      expect(screen.getByText(/Couldn't read pause status/i)).toBeInTheDocument();
+      expect(screen.getByTestId("contract-pause-toggle")).toBeDisabled();
+      vi.unstubAllGlobals();
     });
 
     it("shows placeholders while the freeze state resolves", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(() =>
+          Promise.resolve({
+            ok: true,
+            json: () => Promise.resolve({ success: true, data: MOCK_CONTRACT_PAUSE_STATE }),
+          })
+        )
+      );
       render(<ContractPauseSwitch isLoading />);
 
       const loading = screen.getByTestId("contract-pause-loading");
@@ -304,20 +288,14 @@ describe("contract_pause_switch module", () => {
 
       // Flush the mock fetch so the pending update lands inside the test.
       await waitFor(() => {
-        expect(
-          screen.getByTestId("contract-pause-toggle"),
-        ).toHaveAttribute("aria-checked", "true");
+        expect(screen.getByTestId("contract-pause-toggle")).toHaveAttribute("aria-checked", "true");
       });
+      vi.unstubAllGlobals();
     });
 
     it("renders the toggle in the frozen state and reports the next state", () => {
       const onToggle = vi.fn();
-      render(
-        <ContractPauseSwitch
-          initialState={MOCK_CONTRACT_PAUSE_STATE}
-          onToggle={onToggle}
-        />,
-      );
+      render(<ContractPauseSwitch initialState={MOCK_CONTRACT_PAUSE_STATE} onToggle={onToggle} />);
 
       const toggle = screen.getByRole("switch", { name: /Emergency freeze/i });
       expect(toggle).toHaveAttribute("aria-checked", "true");
@@ -333,7 +311,7 @@ describe("contract_pause_switch module", () => {
         <ContractPauseSwitch
           initialState={{ ...MOCK_CONTRACT_PAUSE_STATE, paused: false }}
           onToggle={onToggle}
-        />,
+        />
       );
 
       const toggle = screen.getByRole("switch", { name: /Emergency freeze/i });
@@ -351,7 +329,7 @@ describe("contract_pause_switch module", () => {
           initialState={MOCK_CONTRACT_PAUSE_STATE}
           isPending
           onToggle={onToggle}
-        />,
+        />
       );
 
       const toggle = screen.getByRole("switch", { name: /Emergency freeze/i });
@@ -369,7 +347,7 @@ describe("contract_pause_switch module", () => {
           initialState={MOCK_CONTRACT_PAUSE_STATE}
           disabled
           onToggle={onToggle}
-        />,
+        />
       );
 
       const toggle = screen.getByRole("switch", { name: /Emergency freeze/i });
@@ -378,16 +356,12 @@ describe("contract_pause_switch module", () => {
     });
 
     it("honours the controlled paused prop over the resolved snapshot", () => {
-      render(
-        <ContractPauseSwitch
-          initialState={MOCK_CONTRACT_PAUSE_STATE}
-          paused={false}
-        />,
-      );
+      render(<ContractPauseSwitch initialState={MOCK_CONTRACT_PAUSE_STATE} paused={false} />);
 
-      expect(
-        screen.getByRole("switch", { name: /Emergency freeze/i }),
-      ).toHaveAttribute("aria-checked", "false");
+      expect(screen.getByRole("switch", { name: /Emergency freeze/i })).toHaveAttribute(
+        "aria-checked",
+        "false"
+      );
     });
 
     it("renders without a wallet, a backend, or an onToggle handler", () => {
@@ -395,8 +369,325 @@ describe("contract_pause_switch module", () => {
 
       expect(screen.getByTestId("contract-pause-switch")).toBeInTheDocument();
       expect(() =>
-        fireEvent.click(screen.getByRole("switch", { name: /Emergency freeze/i })),
+        fireEvent.click(screen.getByRole("switch", { name: /Emergency freeze/i }))
       ).not.toThrow();
+    });
+  });
+
+  // =========================================================================
+  // Backend API URL construction (#480)
+  // =========================================================================
+
+  describe("Backend API URL construction (#480)", () => {
+    it("hits the configured BACKEND_URL when no apiUrl override is given", async () => {
+      const fetchMock = vi.fn(() =>
+        Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              success: true,
+              data: {
+                ...MOCK_CONTRACT_PAUSE_STATE,
+                paused: false,
+                reason: "All clear.",
+              },
+            }),
+        })
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      const result = await fetchContractPauseState();
+
+      expect(fetchMock).toHaveBeenCalledOnce();
+      const calledUrl = String((fetchMock.mock.calls as unknown[][])[0][0]);
+      // The URL must include the backend host and the is_paused query method.
+      expect(calledUrl).toContain("/api/jobs/query");
+      expect(calledUrl).toContain("method=is_paused");
+      expect(result?.paused).toBe(false);
+    });
+
+    it("uses the apiUrl override when provided", async () => {
+      const customUrl = "https://staging.example.com/api/pause-state";
+      const fetchMock = vi.fn(() =>
+        Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve(MOCK_CONTRACT_PAUSE_STATE),
+        })
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      await fetchContractPauseState({ apiUrl: customUrl });
+
+      expect((fetchMock.mock.calls as unknown[][])[0][0]).toBe(customUrl);
+    });
+
+    it("returns null (no mock fallback) for a valid envelope with incomplete data (#629)", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(() =>
+          Promise.resolve({
+            ok: true,
+            json: () => Promise.resolve({ success: true, data: { paused: true } }),
+          })
+        )
+      );
+
+      const result = await fetchContractPauseState();
+      expect(result).toBeNull();
+    });
+  });
+
+  // =========================================================================
+  // Input sanitization
+  // =========================================================================
+
+  describe("Input sanitization", () => {
+    it("detects script tags and javascript: payloads", () => {
+      expect(containsCodeTags("<script>alert(1)</script>")).toBe(true);
+      expect(containsCodeTags("<img src=x onerror=alert(1)>")).toBe(true);
+      expect(containsCodeTags("javascript:alert(1)")).toBe(true);
+      expect(containsCodeTags("JAVASCRIPT:void(0)")).toBe(true);
+    });
+
+    it("passes clean text through", () => {
+      expect(containsCodeTags("Normal freeze reason")).toBe(false);
+      expect(containsCodeTags("CDD5WKK3WT3QVKXMXTJNDIXE4T73FK6GGXDSD6UTJAH6YYZU52SQ4MUH")).toBe(
+        false
+      );
+      expect(containsCodeTags("2026-09-24T18:42:00Z")).toBe(false);
+    });
+
+    it("sanitizePauseField strips injected payloads to empty string", () => {
+      expect(sanitizePauseField("<script>alert(1)</script>")).toBe("");
+      expect(sanitizePauseField("javascript:void(0)")).toBe("");
+      expect(sanitizePauseField("<b>bold</b>")).toBe("");
+    });
+
+    it("sanitizePauseField trims whitespace from clean values", () => {
+      expect(sanitizePauseField("  reason  ")).toBe("reason");
+      expect(sanitizePauseField("")).toBe("");
+    });
+
+    it("getContractPauseReadouts collapses injected fields to a dash", () => {
+      const readouts = getContractPauseReadouts({
+        ...MOCK_CONTRACT_PAUSE_STATE,
+        reason: "<script>alert(1)</script>",
+        updatedBy: "javascript:void(0)",
+        contractId: "<img src=x>",
+      });
+
+      expect(readouts.reason).toBe("—");
+      expect(readouts.updatedBy).toBe("—");
+      expect(readouts.contractId).toBe("—");
+      // Phase is derived from the boolean, not from user text — must be unaffected.
+      expect(readouts.phase).toBe("Frozen");
+    });
+
+    it("renders a dash instead of injected content in the readout cells", () => {
+      render(
+        <ContractPauseSwitch
+          initialState={{
+            ...MOCK_CONTRACT_PAUSE_STATE,
+            reason: "<script>alert(1)</script>",
+            contractId: "<b>EVIL</b>",
+          }}
+        />
+      );
+
+      // The raw injected string must never appear in the DOM.
+      expect(screen.queryByText(/<script>/)).toBeNull();
+      expect(screen.queryByText(/<b>EVIL<\/b>/)).toBeNull();
+
+      // Both poisoned fields collapse to the dash fallback.
+      const dashes = screen.getAllByText("—");
+      expect(dashes.length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  // =========================================================================
+  // Status badges
+  // =========================================================================
+
+  describe("Status badges", () => {
+    it("each badge has a label, icon and className", () => {
+      for (const badge of Object.values(CONTRACT_PAUSE_BADGES)) {
+        expect(badge.label.length).toBeGreaterThan(0);
+        expect(badge.icon.length).toBeGreaterThan(0);
+        expect(badge.className).toContain("rounded-full");
+      }
+    });
+
+    it("getContractPauseBadge returns frozen when paused and not pending", () => {
+      expect(getContractPauseBadge(true, false).status).toBe("frozen");
+    });
+
+    it("getContractPauseBadge returns active when not paused and not pending", () => {
+      expect(getContractPauseBadge(false, false).status).toBe("active");
+    });
+
+    it("getContractPauseBadge returns pending while a tx is in flight", () => {
+      expect(getContractPauseBadge(true, true).status).toBe("pending");
+      expect(getContractPauseBadge(false, true).status).toBe("pending");
+    });
+
+    it("frozen badge uses red colour tokens", () => {
+      expect(CONTRACT_PAUSE_BADGES.frozen.className).toContain("red");
+    });
+
+    it("active badge uses green colour tokens", () => {
+      expect(CONTRACT_PAUSE_BADGES.active.className).toContain("green");
+    });
+
+    it("pending badge uses amber colour tokens", () => {
+      expect(CONTRACT_PAUSE_BADGES.pending.className).toContain("amber");
+    });
+
+    it("renders the frozen badge in the header and state cell when paused", () => {
+      render(<ContractPauseSwitch initialState={MOCK_CONTRACT_PAUSE_STATE} />);
+
+      const badges = screen.getAllByTestId(/contract-pause-(status|state)-badge/);
+      for (const badge of badges) {
+        expect(badge).toHaveAttribute("data-status", "frozen");
+        expect(badge.textContent).toContain("Frozen");
+      }
+    });
+
+    it("renders the active badge when the contract is live", () => {
+      render(
+        <ContractPauseSwitch initialState={{ ...MOCK_CONTRACT_PAUSE_STATE, paused: false }} />
+      );
+
+      const badges = screen.getAllByTestId(/contract-pause-(status|state)-badge/);
+      for (const badge of badges) {
+        expect(badge).toHaveAttribute("data-status", "active");
+        expect(badge.textContent).toContain("Active");
+      }
+    });
+
+    it("renders the pending badge while a transaction is in flight", () => {
+      render(<ContractPauseSwitch initialState={MOCK_CONTRACT_PAUSE_STATE} isPending />);
+
+      const badges = screen.getAllByTestId(/contract-pause-(status|state)-badge/);
+      for (const badge of badges) {
+        expect(badge).toHaveAttribute("data-status", "pending");
+        expect(badge.textContent).toContain("Pending");
+      }
+    });
+
+    it("controlled paused=false shows active badge regardless of initialState", () => {
+      render(<ContractPauseSwitch initialState={MOCK_CONTRACT_PAUSE_STATE} paused={false} />);
+
+      const badges = screen.getAllByTestId(/contract-pause-(status|state)-badge/);
+      for (const badge of badges) {
+        expect(badge).toHaveAttribute("data-status", "active");
+      }
+    });
+  });
+
+  // =========================================================================
+  // Toast notifications
+  // =========================================================================
+
+  describe("Toast notifications", () => {
+    it("success toast for freeze has type success and mentions frozen", () => {
+      const toast = contractPauseSuccessToast(true);
+      expect(toast.type).toBe("success");
+      expect(toast.message.toLowerCase()).toContain("frozen");
+    });
+
+    it("success toast for unfreeze has type success and mentions active", () => {
+      const toast = contractPauseSuccessToast(false);
+      expect(toast.type).toBe("success");
+      expect(toast.message.toLowerCase()).toContain("active");
+    });
+
+    it("error toast has type error and includes the reason", () => {
+      const toast = contractPauseErrorToast("wallet rejected");
+      expect(toast.type).toBe("error");
+      expect(toast.message).toContain("wallet rejected");
+    });
+
+    it("error toast includes a human-readable prefix", () => {
+      const toast = contractPauseErrorToast("timeout");
+      expect(toast.message.toLowerCase()).toContain("failed");
+    });
+
+    it("freeze and unfreeze produce distinct messages", () => {
+      expect(contractPauseSuccessToast(true).message).not.toBe(
+        contractPauseSuccessToast(false).message
+      );
+    });
+  });
+
+  // =========================================================================
+  // #629 — no mock fallback in production: error state + disabled toggle
+  // =========================================================================
+
+  describe("#629 — backend failure renders an error state and disables the toggle", () => {
+    beforeEach(() => {
+      vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network down")));
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("renders an explicit error and disables the toggle when the read fails", async () => {
+      render(<ContractPauseSwitch />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId("contract-pause-error")).toBeInTheDocument();
+      });
+      expect(screen.getByText(/Couldn't read pause status/i)).toBeInTheDocument();
+      expect(screen.getByText(/toggle is disabled/i)).toBeInTheDocument();
+
+      const toggle = screen.getByTestId("contract-pause-toggle");
+      expect(toggle).toBeDisabled();
+      expect(toggle).toHaveClass("cursor-not-allowed");
+      expect(toggle).toHaveClass("opacity-50");
+    });
+
+    it("does not fabricate a contract ID, state, or transition log on failure", async () => {
+      render(<ContractPauseSwitch />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId("contract-pause-error")).toBeInTheDocument();
+      });
+      // The mock contract ID must never leak into the UI on a failed read.
+      expect(
+        screen.queryByText(/CDD5WKK3WT3QVKXMXTJNDIXE4T73FK6GGXDSD6UTJAH6YYZU52SQ4MUH/)
+      ).not.toBeInTheDocument();
+    });
+
+    it("re-enables after a successful re-read", async () => {
+      let callCount = 0;
+      const fetchMock = vi.fn().mockImplementation(() => {
+        callCount += 1;
+        if (callCount === 1) {
+          return Promise.reject(new Error("network down"));
+        }
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: { ...MOCK_CONTRACT_PAUSE_STATE, paused: false },
+          }),
+        });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      const { unmount } = render(<ContractPauseSwitch />);
+      await waitFor(() => {
+        expect(screen.getByTestId("contract-pause-error")).toBeInTheDocument();
+      });
+
+      // Re-mount to trigger a fresh read.
+      unmount();
+      render(<ContractPauseSwitch />);
+      await waitFor(() => {
+        expect(screen.queryByTestId("contract-pause-error")).not.toBeInTheDocument();
+      });
+      expect(screen.getByTestId("contract-pause-toggle")).not.toBeDisabled();
     });
   });
 });

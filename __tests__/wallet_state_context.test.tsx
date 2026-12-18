@@ -1,9 +1,12 @@
+// @vitest-environment jsdom
 import { useState } from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WalletProvider, useWallet } from "@/app/context/WalletContext";
 import { ToastProvider } from "@/app/context/ToastContext";
+import { getSafeStorage, resetSafeStorageCache } from "@/app/lib/safe_storage";
 import { isWalletLoading } from "@/app/lib/wallet_state_context";
+import { walletStateStore } from "@/app/lib/wallet_state_store";
 
 const kitState = {
   getAddress: vi.fn(),
@@ -32,18 +35,14 @@ vi.mock("@creit.tech/stellar-wallets-kit/modules/utils", () => ({
   defaultModules: vi.fn(() => []),
 }));
 
-vi.mock("@/app/lib/freighter_connector", () => ({
+vi.mock("@/app/lib/wallet_session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/lib/wallet_session")>()),
   freighterActiveAddress: {
+    getActiveAddress: vi.fn(() => null),
     setActiveAddress: vi.fn(),
     clear: vi.fn(),
   },
   verifyAndRehydrateFreighterAddress: vi.fn(async () => null),
-}));
-
-vi.mock("@/app/lib/ledger_usb_bridge", () => ({
-  ledgerActiveAddresses: {
-    clear: vi.fn(),
-  },
 }));
 
 function toBase64(text: string): string {
@@ -116,12 +115,14 @@ describe("wallet_state_context / WalletContext (#122)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    walletStateStore.clear();
     kitState.getNetwork.mockResolvedValue({
       networkPassphrase: "Test SDF Network ; September 2015",
     });
   });
 
   afterEach(() => {
+    walletStateStore.clear();
     localStorage.clear();
   });
 
@@ -136,9 +137,59 @@ describe("wallet_state_context / WalletContext (#122)", () => {
     });
   });
 
+  it("renders and connects when accessing localStorage throws", async () => {
+    const localStorageDescriptor = Object.getOwnPropertyDescriptor(window, "localStorage");
+    expect(localStorageDescriptor).toBeDefined();
+
+    try {
+      Object.defineProperty(window, "localStorage", {
+        configurable: true,
+        get() {
+          throw new DOMException("Storage access is blocked", "SecurityError");
+        },
+      });
+      resetSafeStorageCache();
+      walletStateStore.overrideStorage(getSafeStorage());
+      kitState.authModal.mockResolvedValue({ address: "GSESSION" });
+
+      renderWallet();
+      screen.getByText("connect").click();
+
+      await waitFor(() => {
+        expect(screen.getByTestId("address")).toHaveTextContent("GSESSION");
+      });
+      expect(walletStateStore.getActiveState()).toEqual(
+        expect.objectContaining({ address: "GSESSION" })
+      );
+    } finally {
+      walletStateStore.clear();
+      Object.defineProperty(window, "localStorage", localStorageDescriptor!);
+      resetSafeStorageCache();
+      walletStateStore.overrideStorage(getSafeStorage());
+    }
+  });
+
+  it("loads the wallet kit only when a wallet action needs it (#850)", async () => {
+    kitState.authModal.mockResolvedValue({ address: "GCONNECTED" });
+    renderWallet();
+
+    // No persisted session: mounting the provider must not touch the SDK-backed kit.
+    await waitFor(() => {
+      expect(screen.getByTestId("address")).toHaveTextContent("none");
+    });
+    expect(kitState.init).not.toHaveBeenCalled();
+
+    screen.getByText("connect").click();
+
+    await waitFor(() => {
+      expect(kitState.init).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("connect() leaves the address unset and logs a warning block on failure", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    kitState.authModal.mockRejectedValue(new Error("user rejected"));
+    const error = new Error("user rejected");
+    kitState.authModal.mockRejectedValue(error);
     renderWallet();
 
     screen.getByText("connect").click();
@@ -149,7 +200,35 @@ describe("wallet_state_context / WalletContext (#122)", () => {
     expect(warnSpy).toHaveBeenCalled();
     const logged = warnSpy.mock.calls.map((call) => String(call[0])).join("\n");
     expect(logged).toContain("[wallet_state_context]");
+    expect(logged).toContain("TX ERROR");
+    expect(logged).toContain("Wallet connection failed");
+    const stackFrames = error.stack?.split("\n") ?? [];
+    expect(stackFrames.length).toBeGreaterThan(0);
+    for (const frame of stackFrames) {
+      expect(logged).toContain(`[wallet_state_context] ${frame}`);
+    }
     expect(logged).toContain("--- stack trace ---");
+    expect(logged).toContain("--- end stack ---");
+    warnSpy.mockRestore();
+  });
+
+  it("tracks the wallet selector lifecycle with formatted warning blocks", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    kitState.authModal.mockResolvedValue({ address: "GCONNECTED" });
+    renderWallet();
+
+    screen.getByText("connect").click();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("address")).toHaveTextContent("GCONNECTED");
+    });
+
+    const logged = warnSpy.mock.calls.map((call) => String(call[0])).join("\n");
+    expect(logged).toContain("phase: connecting");
+    expect(logged).toContain("Opening wallet selector");
+    expect(logged).toContain("phase: success");
+    expect(logged).toContain("Wallet connected");
+    expect(logged.match(/--- stack trace ---/g)).toHaveLength(2);
     warnSpy.mockRestore();
   });
 
