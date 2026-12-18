@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import ReleaseConfirmModal from "@/app/components/ReleaseConfirmModal";
 
 describe("ReleaseConfirmModal", () => {
@@ -101,5 +103,75 @@ describe("ReleaseConfirmModal", () => {
   it("renders the partial release confirm label", () => {
     render(<ReleaseConfirmModal {...defaultProps} action="partial-release" />);
     expect(screen.getByRole("button", { name: /release amount/i })).toBeInTheDocument();
+  });
+
+  // Issue #1050: the dialog must be operable by keyboard alone.
+  describe("keyboard interaction (issue #1050)", () => {
+    /**
+     * Reproduces the dashboard wiring: a trigger button opens the modal and
+     * the close handler unmounts it, so focus can be tracked across the
+     * open/close cycle.
+     */
+    function ModalFlowHarness({ isConfirming = false }: { isConfirming?: boolean }) {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open release modal
+          </button>
+          <ReleaseConfirmModal
+            {...defaultProps}
+            isOpen={open}
+            isConfirming={isConfirming}
+            onClose={() => setOpen(false)}
+          />
+        </>
+      );
+    }
+
+    it("focuses the dialog on open, closes on Escape, and restores focus to the opener", async () => {
+      const user = userEvent.setup();
+      render(<ModalFlowHarness />);
+      const opener = screen.getByRole("button", { name: /open release modal/i });
+      await user.click(opener);
+
+      const dialog = screen.getByRole("dialog", { name: /confirm approve & release/i });
+      expect(dialog).toBeInTheDocument();
+      // Focus moved into the dialog (onto its first control).
+      expect(dialog.contains(document.activeElement)).toBe(true);
+
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      // Focus was returned to the element that opened the dialog.
+      expect(document.activeElement).toBe(opener);
+    });
+
+    it("ignores Escape while the confirm action is in flight", async () => {
+      const user = userEvent.setup();
+      render(<ReleaseConfirmModal {...defaultProps} isConfirming={true} />);
+      await user.keyboard("{Escape}");
+      expect(defaultProps.onClose).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole("dialog", { name: /confirm approve & release/i })
+      ).toBeInTheDocument();
+    });
+
+    it("keeps Tab and Shift+Tab cycling inside the dialog", async () => {
+      const user = userEvent.setup();
+      render(<ReleaseConfirmModal {...defaultProps} />);
+      const cancel = screen.getByRole("button", { name: /cancel/i });
+      const confirm = screen.getByRole("button", { name: /approve & release/i });
+      // Initial focus landed on the first control.
+      expect(document.activeElement).toBe(cancel);
+
+      await user.tab();
+      expect(document.activeElement).toBe(confirm);
+      // Tab from the last control wraps back to the first instead of escaping.
+      await user.tab();
+      expect(document.activeElement).toBe(cancel);
+      // Shift+Tab from the first control wraps forward to the last.
+      await user.tab({ shift: true });
+      expect(document.activeElement).toBe(confirm);
+    });
   });
 });

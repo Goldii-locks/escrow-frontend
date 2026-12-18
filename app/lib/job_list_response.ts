@@ -64,6 +64,8 @@ export interface JobListPage {
   page: number;
   limit: number;
   total: number;
+  /** Cursor for the next page; null when absent or on the last page (#1125). */
+  nextCursor: string | null;
 }
 
 /**
@@ -76,11 +78,11 @@ export interface JobListPage {
  * the whole list, while the failure is still visible to the error reporter.
  */
 export function parsePageResponse(payload: JobListResponse): JobListPage {
-  const empty: JobListPage = { jobs: [], page: 1, limit: 5, total: 0 };
+  const empty: JobListPage = { jobs: [], page: 1, limit: 5, total: 0, nextCursor: null };
   if (payload.success === false) return empty;
 
   const jobs: Job[] = [];
-  const { jobs: rows, page, limit, total } = payload.data;
+  const { jobs: rows, page, limit, total, nextCursor } = payload.data;
 
   for (const row of rows) {
     const parsed = JobSummarySchema.safeParse(row);
@@ -108,5 +110,5 @@ export function parsePageResponse(payload: JobListResponse): JobListPage {
     }
   }
 
-  return { jobs, page, limit, total };
+  return { jobs, page, limit, total, nextCursor: nextCursor ?? null };
 }

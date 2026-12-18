@@ -36,7 +36,11 @@ function toByWalletEnvelope(raw: unknown, jobs: Array<{ id?: unknown }>): unknow
       latest_timestamp: null,
     };
   });
-  const src = (raw as { data?: { total?: number; page?: number; limit?: number } } | null)?.data;
+  const src = (
+    raw as {
+      data?: { total?: number; page?: number; limit?: number; nextCursor?: string | null };
+    } | null
+  )?.data;
   return {
     success: true,
     data: {
@@ -44,6 +48,7 @@ function toByWalletEnvelope(raw: unknown, jobs: Array<{ id?: unknown }>): unknow
       total: src?.total ?? rows.length,
       page: src?.page ?? 1,
       limit: src?.limit ?? 5,
+      ...(src?.nextCursor ? { nextCursor: src.nextCursor } : {}),
     },
   };
 }

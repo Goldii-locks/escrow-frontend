@@ -218,7 +218,16 @@ export default function NotificationBell({
                   key={item.id}
                   data-testid={`notification-item-${item.id}`}
                   data-read={item.read}
+                  role={onNotificationClick ? "button" : undefined}
+                  tabIndex={onNotificationClick ? 0 : undefined}
                   onClick={() => onNotificationClick?.(item)}
+                  onKeyDown={(e) => {
+                    if (!onNotificationClick) return;
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onNotificationClick(item);
+                    }
+                  }}
                   className={`px-4 py-3 hover:bg-gray-800/50 transition cursor-pointer flex items-start justify-between gap-3 ${
                     !item.read ? "bg-indigo-950/20" : ""
                   }`}

@@ -274,6 +274,11 @@ const SUBMIT_FAILURE_STATUSES = new Set(["ERROR", "TRY_AGAIN_LATER"]);
  * queued the transaction (`PENDING`); it can still fail once applied, e.g. on
  * a resource fee shortfall, an auth failure, or a contract error (#570). This
  * is the step that turns that queued status into a real outcome.
+ *
+ * Transient RPC errors (network hiccups, 5xx responses, rate-limits) are
+ * treated as "not yet known" and the loop keeps polling until the deadline
+ * rather than surfacing the raw transport error (#1035). Only a definitive
+ * FAILED status or a passed deadline are hard failures.
  */
 async function waitForTransactionConfirmation(
   txHash: string,
@@ -287,7 +292,33 @@ async function waitForTransactionConfirmation(
   const deadline = Date.now() + timeoutMs;
 
   while (true) {
-    const response = await server.getTransaction(txHash);
+    // Give each individual RPC call its own hard timeout so a stalled TCP
+    // connection does not burn the entire confirmation window (#1035).
+    const callTimeout = createRequestTimeout(Math.min(10_000, timeoutMs));
+    let response: Awaited<ReturnType<typeof server.getTransaction>>;
+    try {
+      response = await Promise.race([
+        server.getTransaction(txHash),
+        new Promise<never>((_, reject) =>
+          callTimeout.signal.addEventListener("abort", () =>
+            reject(new Error("getTransaction call timed out"))
+          )
+        ),
+      ]);
+    } catch {
+      // Transport error or per-call timeout: treat as NOT_FOUND and keep
+      // polling if we still have time (#1035).
+      callTimeout.clear();
+      if (Date.now() >= deadline) {
+        throw new Error(
+          "We could not confirm your transaction in time. It may still succeed; check the explorer before retrying."
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, CONFIRMATION_POLL_INTERVAL_MS));
+      continue;
+    } finally {
+      callTimeout.clear();
+    }
 
     if (response.status === Api.GetTransactionStatus.SUCCESS) {
       return;

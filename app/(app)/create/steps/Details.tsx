@@ -18,7 +18,7 @@ export default function Details({ form }: { form: CreateJobForm }) {
       id="details"
       title="Job details"
       description="Specify the counterparties and core escrow timing."
-      focusLabel="Focus Job Details section"
+      focusLabel="Focus section: Job Details"
       onActivate={onFocus}
     >
       <div className="space-y-4">
@@ -87,7 +87,7 @@ export default function Details({ form }: { form: CreateJobForm }) {
           <p className="text-xs text-text-muted mb-2">
             The arbiter resolves disputes and can split or refund escrowed funds.{" "}
             <Link href="/#security" className="underline hover:text-text-primary">
-              Learn more
+              Learn more about arbiters
             </Link>
           </p>
           {d.arbiterMode === "custom" && (
@@ -179,7 +179,7 @@ export default function Details({ form }: { form: CreateJobForm }) {
               {d.deadlineError}
             </p>
           ) : (
-            <p id="deadline-hint" className="mt-1 text-xs text-text-disabled">
+            <p id="deadline-hint" className="mt-1 text-xs text-text-muted">
               Funds auto-release after this many days if no dispute is raised.
             </p>
           )}

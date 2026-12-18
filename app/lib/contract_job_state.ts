@@ -11,6 +11,7 @@
  */
 
 import { BACKEND_URL } from "@/app/lib/transactions";
+import { createRpcServer } from "@/app/lib/config";
 import { EscrowStateResponseSchema, type Job } from "@/app/lib/api_schemas";
 
 /** Ledgers older than this threshold trigger the contract fallback (#895). */
@@ -80,4 +81,27 @@ export function isIndexerStale(
 ): boolean {
   if (latestLedger === undefined || currentLedger === undefined) return false;
   return currentLedger - latestLedger > STALE_LEDGER_THRESHOLD;
+}
+
+/**
+ * Fetches the current ledger sequence (tip) directly from the Soroban RPC
+ * node. Used by the dashboard to compare against the job's `latestLedger`
+ * when deciding whether the indexer is stale (#1034).
+ *
+ * Returns `undefined` on any error so callers can degrade gracefully rather
+ * than blocking the UI.
+ */
+export async function fetchCurrentLedger(options?: {
+  signal?: AbortSignal;
+}): Promise<number | undefined> {
+  try {
+    const server = await createRpcServer();
+    // Honour any abort signal the caller provides.
+    if (options?.signal?.aborted) return undefined;
+    const result = await server.getLatestLedger();
+    const seq = result.sequence;
+    return typeof seq === "number" && Number.isFinite(seq) ? seq : undefined;
+  } catch {
+    return undefined;
+  }
 }

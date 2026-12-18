@@ -12,6 +12,11 @@
 
 # testing — snapshots, coverage, result artefacts
 /coverage
+**/__snapshots__/
+*.snap
+*testsnapshot*
+testsnapshot*/
+**/testsnapshot*/
 .nyc_output/
 **/__snapshots__/
 *.snap

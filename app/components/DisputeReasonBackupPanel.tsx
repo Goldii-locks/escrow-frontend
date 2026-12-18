@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useToast } from "@/app/context/ToastContext";
 import {
   buildDisputeReasonBackupText,
@@ -12,7 +13,16 @@ export interface DisputeReasonBackupPanelProps {
   /** Hex-encoded SHA-256 hash sent on-chain as `reason_hash`. */
   hash: string;
   onDismiss: () => void;
+  /**
+   * When true, Escape is ignored (e.g. while a copy or download is in
+   * flight). Defaults to false.
+   */
+  isSaving?: boolean;
 }
+
+/** Focusable elements we consider part of the tab order. */
+const FOCUSABLE =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
  * #804: shown once, right after a dispute is successfully raised. The
@@ -24,9 +34,74 @@ export default function DisputeReasonBackupPanel({
   reason,
   hash,
   onDismiss,
+  isSaving = false,
 }: DisputeReasonBackupPanelProps) {
   const { showToast } = useToast();
   const text = buildDisputeReasonBackupText(reason, hash);
+
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // Capture the element that had focus before we opened so we can restore it.
+  const returnFocusRef = useRef<Element | null>(null);
+
+  // On mount: capture opener focus, then move focus into the dialog.
+  useEffect(() => {
+    returnFocusRef.current = document.activeElement;
+
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    const firstFocusable = dialog.querySelector<HTMLElement>(FOCUSABLE);
+    if (firstFocusable) {
+      firstFocusable.focus();
+    } else {
+      dialog.focus();
+    }
+
+    // On unmount (close): restore focus to the opener if it's still present.
+    return () => {
+      const el = returnFocusRef.current;
+      if (el && document.contains(el) && typeof (el as HTMLElement).focus === "function") {
+        (el as HTMLElement).focus();
+      }
+    };
+  }, []);
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      if (!isSaving) {
+        onDismiss();
+      }
+      return;
+    }
+
+    if (event.key === "Tab") {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+
+      // Recompute every keypress so disabled elements are excluded correctly.
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE));
+      if (focusable.length === 0) return;
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+
+      if (event.shiftKey) {
+        // Shift+Tab: if focus is on the first (or the container), wrap to last.
+        if (active === first || active === dialog) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else {
+        // Tab: if focus is on the last (or the container), wrap to first.
+        if (active === last || active === dialog) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    }
+  };
 
   const handleCopy = async () => {
     try {
@@ -51,10 +126,13 @@ export default function DisputeReasonBackupPanel({
 
   return (
     <div
+      ref={dialogRef}
       data-testid="dispute-reason-backup-panel"
       role="dialog"
       aria-modal="true"
       aria-label="Save your dispute reason"
+      tabIndex={-1}
+      onKeyDown={handleKeyDown}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
     >
       <div className="w-full max-w-lg rounded-lg border border-white/10 bg-surface p-6">

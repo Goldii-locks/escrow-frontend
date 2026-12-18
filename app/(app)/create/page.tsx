@@ -103,11 +103,7 @@ export default function CreateJob() {
             />
 
             {!address && (
-              <p
-                className="text-center text-sm text-text-disabled"
-                role="status"
-                aria-live="polite"
-              >
+              <p className="text-center text-sm text-text-muted" role="status" aria-live="polite">
                 Connect your wallet to create a job
               </p>
             )}

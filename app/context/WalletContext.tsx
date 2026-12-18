@@ -9,8 +9,6 @@ import {
   useEffect,
   useRef,
 } from "react";
-import { Networks, StellarWalletsKit } from "@creit.tech/stellar-wallets-kit";
-import { defaultModules } from "@creit.tech/stellar-wallets-kit/modules/utils";
 import { NETWORK_PASSPHRASE } from "@/app/lib/config";
 import { NETWORK_PASSPHRASES } from "@/app/lib/network_config";
 import { assertWalletNetwork } from "@/app/lib/network";
@@ -45,11 +43,44 @@ import {
 import { submitContractTransaction, type ContractArg } from "@/app/lib/transactions";
 
 /**
+ * The kit and its wallet modules are large, so they are downloaded on first
+ * use instead of being part of every route's first-load JS (#1140). The
+ * promise is cached so concurrent callers share one import.
+ */
+let kitModulesPromise: Promise<{
+  StellarWalletsKit: typeof import("@creit.tech/stellar-wallets-kit").StellarWalletsKit;
+  Networks: typeof import("@creit.tech/stellar-wallets-kit").Networks;
+  defaultModules: typeof import("@creit.tech/stellar-wallets-kit/modules/utils").defaultModules;
+}> | null = null;
+
+function loadKit() {
+  if (!kitModulesPromise) {
+    kitModulesPromise = Promise.all([
+      import("@creit.tech/stellar-wallets-kit"),
+      import("@creit.tech/stellar-wallets-kit/modules/utils"),
+    ])
+      .then(([kit, utils]) => ({
+        StellarWalletsKit: kit.StellarWalletsKit,
+        Networks: kit.Networks,
+        defaultModules: utils.defaultModules,
+      }))
+      .catch((e) => {
+        kitModulesPromise = null;
+        throw e;
+      });
+  }
+  return kitModulesPromise;
+}
+
+/**
  * Map NETWORK_PASSPHRASE to the kit's Networks enum value.
  * Falls back to Networks.TESTNET for unknown passphrases so the kit
  * never receives an empty string.
  */
-function passphraseToKitNetwork(passphrase: string): (typeof Networks)[keyof typeof Networks] {
+function passphraseToKitNetwork(
+  passphrase: string,
+  Networks: typeof import("@creit.tech/stellar-wallets-kit").Networks
+): (typeof Networks)[keyof typeof Networks] {
   switch (passphrase) {
     case NETWORK_PASSPHRASES.PUBLIC:
       return Networks.PUBLIC;
@@ -85,6 +116,18 @@ export const SUPPORTED_WALLETS = [
 ] as const;
 
 export type SupportedWalletId = (typeof SUPPORTED_WALLETS)[number]["id"];
+
+/**
+ * stellar-wallets-kit 2.x renamed its Freighter module to Varial
+ * (`productId` "varial"; `FREIGHTER_ID` is an alias of `VARIAL_ID`), so the
+ * kit has no module called "freighter" and `setWallet("freighter")` throws.
+ * The app keeps "freighter" as its own wallet id; this maps it to the kit's.
+ */
+const KIT_WALLET_ID_ALIASES: Partial<Record<SupportedWalletId, string>> = { freighter: "varial" };
+
+export function toKitWalletId(walletId: SupportedWalletId): string {
+  return KIT_WALLET_ID_ALIASES[walletId] ?? walletId;
+}
 
 interface KitSignResult {
   signedTxXdr?: string;
@@ -174,6 +217,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   const checkNetwork = useCallback(async (): Promise<string | null> => {
     try {
+      const { StellarWalletsKit } = await loadKit();
       const { networkPassphrase: walletPassphrase } = await StellarWalletsKit.getNetwork();
 
       const walletLabel = SUPPORTED_WALLETS.find((w) => w.id === selectedWalletId)?.label;
@@ -193,7 +237,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     if (kitInitRef.current) return kitInitRef.current;
 
     kitInitRef.current = (async () => {
-      const allowedIds = new Set<string>(SUPPORTED_WALLETS.map((wallet) => wallet.id));
+      const { StellarWalletsKit, Networks, defaultModules } = await loadKit();
+      const allowedIds = new Set<string>(
+        SUPPORTED_WALLETS.map((wallet) => toKitWalletId(wallet.id))
+      );
 
       // WalletConnect pulls in a large SDK, so it is only downloaded when a
       // project ID was set at build time (NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID).
@@ -232,7 +279,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         ],
         // Derived from the build-time NETWORK_PASSPHRASE so this is never
         // hardcoded to testnet on a mainnet build.
-        network: passphraseToKitNetwork(NETWORK_PASSPHRASE),
+        network: passphraseToKitNetwork(NETWORK_PASSPHRASE, Networks),
         authModal: {
           showInstallLabel: true,
           hideUnsupportedWallets: false,
@@ -290,7 +337,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      StellarWalletsKit.getAddress()
+      loadKit()
+        .then(({ StellarWalletsKit }) => StellarWalletsKit.getAddress())
         .then(async (result: { address?: string }) => {
           if (!active) return;
           if (result.address) {
@@ -409,7 +457,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       try {
         await withWalletLoader(async () => {
           await ensureKitInitialized();
-          StellarWalletsKit.setWallet(walletId);
+          const { StellarWalletsKit } = await loadKit();
+          StellarWalletsKit.setWallet(toKitWalletId(walletId));
 
           const result = (await StellarWalletsKit.authModal()) as { address?: string };
           if (result.address) {
@@ -444,6 +493,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const disconnect = useCallback(() => {
     void withWalletLoader(async () => {
       try {
+        const { StellarWalletsKit } = await loadKit();
         await StellarWalletsKit.disconnect();
       } catch (e) {
         walletTracker.track("disconnect", "error", "Wallet disconnect failed", e);
@@ -466,7 +516,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       return withWalletLoader(async () => {
         try {
           await ensureKitInitialized();
-          StellarWalletsKit.setWallet(selectedWalletId);
+          const { StellarWalletsKit } = await loadKit();
+          StellarWalletsKit.setWallet(toKitWalletId(selectedWalletId));
 
           // #595 — Assert the wallet's current address still matches the
           // address we built the transaction for. If the user switched
