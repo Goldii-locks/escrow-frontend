@@ -117,6 +117,18 @@ export const SUPPORTED_WALLETS = [
 
 export type SupportedWalletId = (typeof SUPPORTED_WALLETS)[number]["id"];
 
+/**
+ * stellar-wallets-kit 2.x renamed its Freighter module to Varial
+ * (`productId` "varial"; `FREIGHTER_ID` is an alias of `VARIAL_ID`), so the
+ * kit has no module called "freighter" and `setWallet("freighter")` throws.
+ * The app keeps "freighter" as its own wallet id; this maps it to the kit's.
+ */
+const KIT_WALLET_ID_ALIASES: Partial<Record<SupportedWalletId, string>> = { freighter: "varial" };
+
+export function toKitWalletId(walletId: SupportedWalletId): string {
+  return KIT_WALLET_ID_ALIASES[walletId] ?? walletId;
+}
+
 interface KitSignResult {
   signedTxXdr?: string;
 }
@@ -226,7 +238,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
     kitInitRef.current = (async () => {
       const { StellarWalletsKit, Networks, defaultModules } = await loadKit();
-      const allowedIds = new Set<string>(SUPPORTED_WALLETS.map((wallet) => wallet.id));
+      const allowedIds = new Set<string>(
+        SUPPORTED_WALLETS.map((wallet) => toKitWalletId(wallet.id))
+      );
 
       // WalletConnect pulls in a large SDK, so it is only downloaded when a
       // project ID was set at build time (NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID).
@@ -444,7 +458,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         await withWalletLoader(async () => {
           await ensureKitInitialized();
           const { StellarWalletsKit } = await loadKit();
-          StellarWalletsKit.setWallet(walletId);
+          StellarWalletsKit.setWallet(toKitWalletId(walletId));
 
           const result = (await StellarWalletsKit.authModal()) as { address?: string };
           if (result.address) {
@@ -503,7 +517,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         try {
           await ensureKitInitialized();
           const { StellarWalletsKit } = await loadKit();
-          StellarWalletsKit.setWallet(selectedWalletId);
+          StellarWalletsKit.setWallet(toKitWalletId(selectedWalletId));
 
           // #595 — Assert the wallet's current address still matches the
           // address we built the transaction for. If the user switched

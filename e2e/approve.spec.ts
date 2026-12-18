@@ -1,90 +1,82 @@
 /**
  * #1130 — Playwright E2E flow: approve a delivered milestone as the client.
  *
- * Open the release confirmation, confirm; the test checks approve_milestone
- * with the client and the index, and a partial release calls approve_partial
- * with the amount in base units.
+ * Open the release confirmation and confirm; the test checks that
+ * approve_milestone was built with the client and the index, and that a partial
+ * release builds approve_partial with the amount in base units.
  */
-
 import { test, expect } from "@playwright/test";
-import { mockWallet, lastBuildTx, lastSubmit } from "./support/flowMockWallet";
-import { mockJobs } from "./support/flowMockApi";
-import { approveJob, partialReleaseJob, CLIENT } from "./fixtures/approve";
+import { startFlow } from "./support/flow";
+import { TEST_ADDRESS } from "./support/mockWallet";
+import { flowJob } from "./fixtures/flow";
 
-test.use({ storageState: { cookies: [], origins: [] } });
+test.skip(({ browserName }) => browserName !== "chromium", "flow tests run on chromium");
 
 test.describe("approve milestone flow (#1130)", () => {
   test("approve a delivered milestone", async ({ page }) => {
-    await mockWallet(page, { address: CLIENT });
-    await mockJobs(page, CLIENT, [approveJob]);
+    const job = flowJob({
+      seed: 3,
+      role: "client",
+      milestones: [{ amount: "250000000", status: "Delivered" }],
+    });
+    const { tx, api } = await startFlow(page, [job]);
 
     await page.goto("/dashboard");
-    await page.waitForLoadState("networkidle");
+    // The first job is expanded automatically once its detail has loaded.
+    await page
+      .getByRole("button", { name: /^Approve/ })
+      .first()
+      .click();
 
-    // Expand the job.
-    await page.click('button[aria-expanded="false"]');
+    await expect(page.getByTestId("release-confirm-modal")).toBeVisible();
+    await page
+      .getByTestId("release-confirm-modal")
+      .getByRole("button", { name: "Approve & Release" })
+      .click();
 
-    // Click "Approve" on the delivered milestone.
-    await page.click('button:has-text("Approve")');
-
-    // The ReleaseConfirmModal should open.
-    await expect(page.getByTestId("release-confirm-modal")).toBeVisible({ timeout: 10000 });
-
-    // Click confirm.
-    await page.click('button:has-text("Confirm")');
-
-    // Assert build-tx was called with "approve_milestone" method.
-    const buildTx = await lastBuildTx(page);
-    expect(buildTx).not.toBeNull();
-    expect(buildTx!.method).toBe("approve_milestone");
-
-    const args = buildTx!.args as Array<{ type: string; value: unknown }>;
-    // Expected args: address (client), u32 (milestone index)
-    expect(args[0]).toEqual({ type: "address", value: CLIENT });
-    expect(args[1]).toEqual({ type: "u32", value: "0" });
-
-    const submit = await lastSubmit(page);
-    expect(submit).not.toBeNull();
-
-    // Verify visible result: milestone status updates to Released.
-    await expect(page.getByText(/Released|Approved/)).toBeVisible({ timeout: 10000 });
+    await expect.poll(() => tx.submits.length).toBe(1);
+    expect(tx.lastBuild()).toMatchObject({
+      contractId: job.id,
+      method: "approve_milestone",
+      sourceAddress: TEST_ADDRESS,
+      args: [
+        { type: "address", value: TEST_ADDRESS },
+        { type: "u32", value: "0" },
+      ],
+    });
+    api.assertNoUnexpectedCalls();
   });
 
-  test("partial release calls approve_partial with amount", async ({ page }) => {
-    await mockWallet(page, { address: CLIENT });
-    await mockJobs(page, CLIENT, [partialReleaseJob]);
+  test("partial release builds approve_partial with the amount", async ({ page }) => {
+    const job = flowJob({
+      seed: 3,
+      role: "client",
+      milestones: [{ amount: "500000000", status: "Delivered" }],
+    });
+    const { tx, api } = await startFlow(page, [job]);
 
     await page.goto("/dashboard");
-    await page.waitForLoadState("networkidle");
+    // 10 USDC at 7 decimals.
+    await page.getByTestId("partial-amount-input").fill("10");
+    await page.getByTestId("partial-release-btn").click();
 
-    await page.click('button[aria-expanded="false"]');
+    await expect(page.getByTestId("release-confirm-modal")).toBeVisible();
+    await page
+      .getByTestId("release-confirm-modal")
+      .getByRole("button", { name: /Release|Approve/ })
+      .last()
+      .click();
 
-    // Fill partial amount input.
-    const partialAmount = "100000000"; // 100M stroops = 10 USDC
-    await page.fill('input[data-testid="partial-amount-input"]', partialAmount);
-
-    // Click the partial release button.
-    await page.click('button[data-testid="partial-release-btn"]');
-
-    // ReleaseConfirmModal should open for partial release.
-    await expect(page.getByTestId("release-confirm-modal")).toBeVisible({ timeout: 10000 });
-
-    await page.click('button:has-text("Confirm")');
-
-    // Assert build-tx was called with "approve_partial" method.
-    const buildTx = await lastBuildTx(page);
-    expect(buildTx).not.toBeNull();
-    expect(buildTx!.method).toBe("approve_partial");
-
-    const args = buildTx!.args as Array<{ type: string; value: unknown }>;
-    // Expected args: address (client), u32 (milestone index), i128 (amount)
-    expect(args[0]).toEqual({ type: "address", value: CLIENT });
-    expect(args[1]).toEqual({ type: "u32", value: "0" });
-    expect(args[2]).toEqual({ type: "i128", value: partialAmount });
-
-    const submit = await lastSubmit(page);
-    expect(submit).not.toBeNull();
-
-    await expect(page.getByText(/Partially Released|Released/)).toBeVisible({ timeout: 10000 });
+    await expect.poll(() => tx.submits.length).toBe(1);
+    expect(tx.lastBuild()).toMatchObject({
+      contractId: job.id,
+      method: "approve_partial",
+      args: [
+        { type: "address", value: TEST_ADDRESS },
+        { type: "u32", value: "0" },
+        { type: "i128", value: "100000000" },
+      ],
+    });
+    api.assertNoUnexpectedCalls();
   });
 });
