@@ -35,8 +35,6 @@ export function isWalletSelectable(wallet: { id: string }): boolean {
 export type WalletSelectorModalStatus =
   "idle" | "connecting" | "signing" | "rejected" | "error" | "unavailable";
 
-export type WalletSelectorWalletId = SupportedWalletId;
-
 export interface WalletSelectorModalProps {
   /** Whether the modal is currently visible. */
   isOpen: boolean;
@@ -74,21 +72,6 @@ export interface WalletSelectorModalProps {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/**
- * Detects if any supported browser wallet extension is installed.
- * Accepts optional detector overrides for test environments.
- */
-export function detectAnyWalletExtension(detector?: () => boolean): boolean {
-  if (detector) {
-    return detector();
-  }
-  if (typeof window === "undefined") {
-    return false;
-  }
-  const w = window as unknown as Record<string, unknown>;
-  return !!(w["freighterApi"] || w["freighter"]);
-}
 
 /**
  * Catches and normalises wallet interaction errors. Returns a structured

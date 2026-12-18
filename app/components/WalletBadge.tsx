@@ -340,9 +340,20 @@ export default function WalletBadge({
       data-testid={testId}
       data-status={badgeStatus}
       data-empty-state={isEmptyState ? "true" : undefined}
-      role="status"
+      role={onClick ? "button" : "status"}
+      tabIndex={onClick ? 0 : undefined}
       aria-label={ariaLabel}
       onClick={onClick}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
       className={`inline-flex items-center gap-2 rounded-full border border-gray-800 bg-gray-900/90 px-3 py-1 text-sm font-mono text-gray-200 shadow-sm transition-all duration-150 hover:border-gray-700 ${
         onClick ? "cursor-pointer hover:bg-gray-800/80" : ""
       } ${className}`}

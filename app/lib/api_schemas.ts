@@ -253,7 +253,7 @@ export const AdminResponseSchema = z.object({
       .object({
         admin: z.string().regex(/^G[A-Z2-7]{55}$/, "admin must be a Stellar account (G...)"),
       })
-      .passthrough(),
+      .loose(),
   }),
 });
 
@@ -288,7 +288,7 @@ export const EscrowStateResponseSchema = z.object({
           tokenDecimals: z.number().finite().optional(),
           milestones: z.array(MilestoneSchema).optional(),
         })
-        .passthrough(),
+        .loose(),
     }),
   }),
 });
