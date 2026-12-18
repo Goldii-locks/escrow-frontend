@@ -15,6 +15,11 @@
 
 import { z } from "zod";
 
+// zod probes `Function("")` to decide whether it may JIT-compile parsers. The
+// production CSP has no 'unsafe-eval', so that probe is blocked and reported to
+// /api/csp-report on every page that validates a response. Skip it.
+z.config({ jitless: true });
+
 // ---------------------------------------------------------------------------
 // Custom error type
 // ---------------------------------------------------------------------------
