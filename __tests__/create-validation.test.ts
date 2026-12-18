@@ -62,6 +62,11 @@ describe("validateDeadline", () => {
     ["  ", "Response deadline is required"],
     ["1.5", "Must be a whole number of days"],
     ["abc", "Must be a whole number of days"],
+    ["7.0", "Must be a whole number of days"],
+    ["1e1", "Must be a whole number of days"],
+    ["0x10", "Must be a whole number of days"],
+    ["-1", "Must be a whole number of days"],
+    ["+5", "Must be a whole number of days"],
     ["0", "Must be at least 1 day"],
     ["366", "Must be at most 365 days"],
   ])("%j → %s", (value, message) => {
@@ -70,6 +75,15 @@ describe("validateDeadline", () => {
 
   it.each(["1", "7", "365"])("accepts %s", (value) => {
     expect(validateDeadline(value)).toBeNull();
+  });
+
+  it("only accepts strings that BigInt() can parse", () => {
+    const values = ["1", "7", "365", "7.0", "1e1", "0x10", "-1", "+5", " 7 "];
+    for (const value of values) {
+      if (validateDeadline(value) === null) {
+        expect(() => BigInt(value)).not.toThrow();
+      }
+    }
   });
 });
 

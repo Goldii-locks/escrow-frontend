@@ -22,6 +22,7 @@ Production deploys to milestonepay.app are recorded under dated headings.
 
 ### Fixed
 
+- The response-deadline field rejects non-integer text like `7.0` and `1e1` with a clear message instead of failing at submit (#1016)
 - Keyboard and screen-reader users can jump to the main content on the landing and app pages (#968)
 - The job activity timeline refreshes after an action and when the dashboard poll sees new activity (#892)
 

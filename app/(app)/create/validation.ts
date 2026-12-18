@@ -92,9 +92,12 @@ export function validateTokenAddress(value: string): string {
 
 /** Error for the response deadline (whole days), or null when valid. */
 export function validateDeadline(value: string): string | null {
-  if (value.trim() === "") return "Response deadline is required";
-  const num = Number(value);
-  if (!Number.isInteger(num)) return "Must be a whole number of days";
+  const trimmed = value.trim();
+  if (trimmed === "") return "Response deadline is required";
+  // Digits only, so the validator accepts exactly what BigInt() accepts for
+  // the contract argument (rejects "7.0", "1e1", "0x10", "-1", "+5").
+  if (!/^\d+$/.test(trimmed)) return "Must be a whole number of days";
+  const num = Number(trimmed);
   if (num < MIN_DEADLINE_DAYS) return "Must be at least 1 day";
   if (num > MAX_DEADLINE_DAYS) return "Must be at most 365 days";
   return null;
