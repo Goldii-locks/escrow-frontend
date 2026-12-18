@@ -105,10 +105,13 @@ describe("waitForTransactionConfirmation — transient RPC error resilience (#10
     const { submitContractTransaction } = await import("@/app/lib/transactions");
 
     const promise = submitContractTransaction(BASE_TX);
+    // Attach the rejection handler before the timers run so the rejection is
+    // never reported as unhandled while the fake clock advances.
+    const assertion = expect(promise).rejects.toThrow(/could not confirm.*in time/i);
 
     // Advance well past the 30-second confirmation timeout.
     await vi.advanceTimersByTimeAsync(60_000);
 
-    await expect(promise).rejects.toThrow(/could not confirm.*in time/i);
+    await assertion;
   });
 });
