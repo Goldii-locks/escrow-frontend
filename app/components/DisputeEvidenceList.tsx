@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useId, useRef, useState } from "react";
 import CopyButton from "@/app/components/CopyButton";
 import TransactionHash from "@/app/components/TransactionHash";
 import { reportApiResponse } from "@/app/lib/errorReporter";
@@ -129,10 +129,12 @@ export default function DisputeEvidenceList({
   useEffect(() => {
     abortRef.current?.abort();
     loadedRef.current = false;
-    setExpanded(false);
-    setEntries(null);
-    setError(null);
-    setLoading(false);
+    startTransition(() => {
+      setExpanded(false);
+      setEntries(null);
+      setError(null);
+      setLoading(false);
+    });
   }, [contractId, milestoneIndex]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
