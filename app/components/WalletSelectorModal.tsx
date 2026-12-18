@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   checkFreighterAvailability,
   checkSimulationFeeWarning,
@@ -140,6 +140,9 @@ export default function WalletSelectorModal({
   const [status, setStatus] = useState<WalletSelectorModalStatus>("idle");
   const [modalLoading, setModalLoading] = useState(false);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
+
   // Subscribe to loading-state changes from the loader wrapper
   useEffect(() => {
     return subscribeToModalWalletLoading((loading) => {
@@ -183,6 +186,71 @@ export default function WalletSelectorModal({
     }
   }, [activeAddress, selectedWalletId, walletNetwork]);
 
+  // Capture the element that opened the modal so focus can return on close.
+  useEffect(() => {
+    if (isOpen) {
+      triggerRef.current = document.activeElement as HTMLElement | null;
+    }
+  }, [isOpen]);
+
+  // Move focus into the dialog when it opens; return it on close.
+  useEffect(() => {
+    if (!isOpen) {
+      triggerRef.current?.focus();
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      if (!dialogRef.current) return;
+      const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      focusable[0]?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isOpen]);
+
+  // Escape key: close unless a wallet operation is in flight.
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (effectiveLoading) return;
+      e.preventDefault();
+      onClose();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, effectiveLoading, onClose]);
+
+  // Tab trap: keep focus inside the dialog.
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleTab = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || !dialogRef.current) return;
+      const focusable = Array.from(
+        dialogRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey) {
+        if (document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else {
+        if (document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", handleTab);
+    return () => document.removeEventListener("keydown", handleTab);
+  }, [isOpen]);
+
   const handleConnect = useCallback(
     async (walletId: SupportedWalletId) => {
       void withModalWalletLoader(async () => {
@@ -218,8 +286,10 @@ export default function WalletSelectorModal({
 
   return (
     <div
+      ref={dialogRef}
       data-testid="wallet-selector-modal"
       role="dialog"
+      aria-modal="true"
       aria-label="Select Wallet"
       className={`fixed inset-0 z-50 flex items-center justify-center bg-surface-page/80 ${className}`}
     >
