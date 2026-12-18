@@ -95,6 +95,12 @@ describe("Navbar owns the bell and the wallet controls", () => {
     expect(screen.queryByRole("dialog", { name: "Select Wallet" })).not.toBeInTheDocument();
   });
 
+  it("links to the arbiter directory once an address is connected (#1109)", () => {
+    walletState.address = "GAODBHVR63Z56MVQRBEJSYM2H5423LJ4WAPUUBOFG4JYY72S6ROKVZRX";
+    render(<Navbar />);
+    expect(screen.getByRole("link", { name: "Arbiters" })).toHaveAttribute("href", "/arbiters");
+  });
+
   it("shows Disconnect instead once an address is connected", () => {
     walletState.address = "GAODBHVR63Z56MVQRBEJSYM2H5423LJ4WAPUUBOFG4JYY72S6ROKVZRX";
     render(<Navbar />);
