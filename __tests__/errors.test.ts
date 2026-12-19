@@ -136,7 +136,7 @@ describe("ERROR_MESSAGES completeness (#803)", () => {
   // this is the known full set of valid codes as of this fix. If the
   // contract enum grows, this list — and ERROR_MESSAGES — needs a manual
   // update; there is no automatic source of truth to check against.
-  const KNOWN_CONTRACT_ERROR_CODES = Array.from({ length: 55 }, (_, i) => i + 1);
+  const KNOWN_CONTRACT_ERROR_CODES = Array.from({ length: 57 }, (_, i) => i + 1);
 
   it.each(KNOWN_CONTRACT_ERROR_CODES)("has a message for code %i", (code) => {
     expect(ERROR_MESSAGES[code]).toBeTypeOf("string");

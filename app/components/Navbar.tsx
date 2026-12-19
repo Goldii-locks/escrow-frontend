@@ -64,6 +64,12 @@ export default function Navbar() {
                 Dashboard
               </Link>
               <Link
+                href="/arbiters"
+                className={`text-sm text-text-secondary hover:text-text-primary transition ${focusRing}`}
+              >
+                Arbiters
+              </Link>
+              <Link
                 href="/create"
                 className={`text-sm text-text-secondary hover:text-text-primary transition ${focusRing}`}
               >

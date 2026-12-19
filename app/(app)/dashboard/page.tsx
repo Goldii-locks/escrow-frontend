@@ -1832,6 +1832,8 @@ export default function Dashboard() {
                                           onDispute={handleDispute}
                                           onFundMilestone={handleFundMilestone}
                                           onAddEvidence={handleAddEvidence}
+                                          contractId={expandedJob.id}
+                                          currentAddress={address}
                                           fundingMode={expandedJob.fundingMode ?? null}
                                           isFundMilestonePending={isPending(
                                             actionKey(expandedJobId, "fund_milestone", m.index)
