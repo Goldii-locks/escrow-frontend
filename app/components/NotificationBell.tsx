@@ -164,6 +164,9 @@ export default function NotificationBell({
           <div className="px-4 py-3 border-b border-gray-800 flex items-center justify-between bg-gray-950/60">
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-semibold text-white">Notifications</h3>
+              <a href="/settings" className="text-xs text-indigo-400 hover:text-indigo-300 ml-2">
+                Settings
+              </a>
               {resolvedUnreadCount > 0 && (
                 <span className="text-xs bg-indigo-950 text-indigo-300 font-mono px-2 py-0.5 rounded-full border border-indigo-800">
                   {resolvedUnreadCount} new
