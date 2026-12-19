@@ -86,11 +86,6 @@ export class TxRequestTimeoutError extends Error {
   }
 }
 
-/** Returns true when `err` is a {@link TxRequestTimeoutError}. */
-export function isTxRequestTimeoutError(err: unknown): err is TxRequestTimeoutError {
-  return err instanceof TxRequestTimeoutError;
-}
-
 /**
  * Thrown before signing when the transaction `build-tx` returned isn't the
  * call the user requested (#889). `reason` says which check failed; it is for

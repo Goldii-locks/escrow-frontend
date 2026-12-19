@@ -1,0 +1,14 @@
+{
+  "success": false,
+  "error": "ValidationError",
+  "message": "Invalid request parameters",
+  "details": [
+    {
+      "field": "method",
+      "message": "method must be one of: fund, approve_full, approve_partial, release_auto, raise_dispute, add_evidence, request_revision, sweep_excess, extend_deadline, accept_freelancer, accept_arbiter"
+    }
+  ],
+  "fields": {
+    "method": "method must be one of: fund, approve_full, approve_partial, release_auto, raise_dispute, add_evidence, request_revision, sweep_excess, extend_deadline, accept_freelancer, accept_arbiter"
+  }
+}
