@@ -35,6 +35,7 @@
   },
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node scripts/check-site-url.mjs",
     "build": "node scripts/gen-og-image.mjs && next build",
     "postbuild": "node scripts/gen-csp-hashes.mjs",
     "start": "next start",

@@ -86,6 +86,8 @@ bundle.
 | `NEXT_PUBLIC_DEFAULT_ARBITER`            | _(empty)_                             | Platform arbitration address offered as the recommended arbiter on the create form. Must be a valid Stellar `G…` or `C…` address. In CI set via the `DEFAULT_ARBITER` repo variable. Empty: only the custom arbiter option is shown.         |
 | `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`   | _(empty)_                             | Enables WalletConnect mobile-wallet support. Obtain a project ID at [cloud.reown.com](https://cloud.reown.com/). In CI set via the `WALLETCONNECT_PROJECT_ID` repo variable. Empty: WalletConnect is not shown in the wallet list.           |
 | `NEXT_PUBLIC_CLIENT_ERROR_REPORTING`     | _(empty)_                             | Set to `"true"` to enable client-side error reporting to the backend's `POST /api/client-errors` endpoint. In CI set via the `CLIENT_ERROR_REPORTING` repo variable. Empty / any other value: reporting is off.                              |
+| `NEXT_PUBLIC_TOKEN_FAUCET_URL`           | _(empty)_                             | Testnet token faucet link shown by `TestnetOnboardingPanel`. Empty: the faucet link is hidden.                                                                                                                                              |
+| `NEXT_PUBLIC_SITE_URL`                   | `https://milestonepay.app`            | Canonical origin used by `app/lib/site-url.ts` for the sitemap, `robots.txt` and Open Graph metadata. A build-time warning is printed when it is unset (see `scripts/check-site-url.mjs`).                                                  |
 
 ## Backend URL (NEXT_PUBLIC_BACKEND_URL)
 

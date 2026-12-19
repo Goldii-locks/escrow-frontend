@@ -1,0 +1,14 @@
+{
+  "success": false,
+  "error": "ValidationError",
+  "message": "Invalid request parameters",
+  "details": [
+    {
+      "field": "method",
+      "message": "method must be one of: fund, approve_milestone, mark_delivered, mark_delivered_with_hash, claim_auto_release, dispute_milestone, resolve_dispute, withdraw_unaccepted, reclaim_overdue, accept_job, accept_arbiter, approve_partial, sweep_excess, add_whitelisted_token"
+    }
+  ],
+  "fields": {
+    "method": "method must be one of: fund, approve_milestone, mark_delivered, mark_delivered_with_hash, claim_auto_release, dispute_milestone, resolve_dispute, withdraw_unaccepted, reclaim_overdue, accept_job, accept_arbiter, approve_partial, sweep_excess, add_whitelisted_token"
+  }
+}
