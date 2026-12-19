@@ -1,0 +1,28 @@
+{
+  "success": true,
+  "data": {
+    "id": "CDD5WKK3WT3QVKXMXTJNDIXE4T73FK6GGXDSD6UTJAH6YYZU52SQ4MUH",
+    "client": "GCLIENT5F6W3TOVWXEIH2WJZ3QEXZMDFIPCDOQTQ2EH3VSNGVKEU3Y2",
+    "freelancer": "GFREEL5F6W3TOVWXEIH2WJZ3QEXZMDFIPCDOQTQ2EH3VSNGVKEU3Y2",
+    "arbiter": "GARBIT5F6W3TOVWXEIH2WJZ3QEXZMDFIPCDOQTQ2EH3VSNGVKEU3Y2",
+    "funded": true,
+    "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "autoReleaseSeconds": 604800,
+    "milestones": [
+      {
+        "index": 0,
+        "amount": "5000000000",
+        "status": "Approved",
+        "releasedAmount": "5000000000",
+        "deliveredAt": 1765600000,
+        "funded": true
+      },
+      {
+        "index": 1,
+        "amount": "5000000000",
+        "status": "Pending",
+        "funded": true
+      }
+    ]
+  }
+}

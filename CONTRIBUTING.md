@@ -151,6 +151,33 @@ npm test -- __tests__/whitelist.test.ts
 
 When you add fixtures, match real backend response shapes rather than inventing payload fields.
 
+### Error code source of truth
+
+`app/lib/errors.ts` holds a user-facing message per numeric code for two
+on-chain `Error` enums: the escrow contract (`ERROR_MESSAGES`) and the
+escrow factory (`FACTORY_ERROR_MESSAGES`). Neither enum's Rust source, nor
+generated TS bindings for it, are vendored into this repo (they live in
+`escrow-contract`, a separate repository), so there is no automatic way to
+read the real enum from here.
+
+The source of truth for "how many codes exist today" is the manually
+maintained `MAX_ESCROW_ERROR_CODE` / `MAX_FACTORY_ERROR_CODE` constants at
+the top of `app/lib/errors.ts`. `__tests__/error-tables-sync.test.ts` checks
+every code from 1 up to each constant has a real, non-placeholder message,
+and that no entry exists above it. When the contract adds a new error
+variant:
+
+1. Bump the matching `MAX_*_ERROR_CODE` constant.
+2. Add the new code's message to the matching table, worded from the
+   variant's doc comment in the contract source.
+
+Skipping step 2 fails `error-tables-sync.test.ts`; skipping step 1 means the
+new code silently falls back to the generic "(error code N)" message instead
+of failing a test, since there is nothing in this repo to detect that the
+enum grew. If the contract repo starts publishing a generated JSON of its
+error codes (as proposed in issue #1041), this manual bound can be replaced
+with a direct comparison against that file.
+
 ## Scripts
 
 These `package.json` scripts are not covered above. All of them except `format` also run in CI (`.github/workflows/ci.yml`), so a failure there can be reproduced locally with the same command.

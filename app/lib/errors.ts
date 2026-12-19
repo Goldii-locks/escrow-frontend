@@ -1,6 +1,19 @@
 import { reportClientError } from "@/app/lib/errorReporter";
 
 /**
+ * Highest code in the escrow contract's `Error` enum this frontend knows
+ * about (`escrow-contract/contracts/milestone-escrow/src/lib.rs`). That enum
+ * isn't vendored or published as generated bindings into this repo, so there
+ * is no automatic way to read it from here — this is a manually maintained
+ * upper bound. `__tests__/error-tables-sync.test.ts` (#1041) checks that
+ * {@link ERROR_MESSAGES} has exactly one non-placeholder message per code
+ * from 1 to this number, so bumping this constant without adding the new
+ * code's message fails CI, and a stale leftover code above this number also
+ * fails. See CONTRIBUTING.md "Error code source of truth".
+ */
+export const MAX_ESCROW_ERROR_CODE = 57;
+
+/**
  * User-facing messages for the escrow contract's `Error` enum
  * (`escrow-contract/contracts/milestone-escrow/src/lib.rs`), keyed by code.
  * Keep in step with the enum: the backend reports a revert as
@@ -232,6 +245,13 @@ export function parseContractErrorCode(message: string): number | null {
   const code = parseInt(match[1], 10);
   return Number.isFinite(code) ? code : null;
 }
+
+/**
+ * Highest code in the escrow-factory's `Error` enum this frontend knows
+ * about. Same caveat as {@link MAX_ESCROW_ERROR_CODE}: manually maintained,
+ * no vendored source to read it from automatically.
+ */
+export const MAX_FACTORY_ERROR_CODE = 5;
 
 /**
  * Messages for the escrow-factory `Error` codes `create_escrow` can return
