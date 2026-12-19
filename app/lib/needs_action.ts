@@ -231,19 +231,24 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
 export async function loadNeedsActions(
   address: string,
   { signal, now = Date.now }: { signal?: AbortSignal; now?: () => number } = {}
-): Promise<{ items: NeedsActionItem[]; jobs: Job[] }> {
+): Promise<{ items: NeedsActionItem[]; jobs: Job[]; failedJobIds: string[] }> {
   const summaries = (await fetchAllJobSummaries(address, signal)).filter((j) => !isSettled(j));
 
   const details = await mapLimit(summaries, DETAIL_CONCURRENCY, async (summary) => {
     try {
       const detail = await fetchJobDetail(summary.id, signal);
-      return detail ? { ...summary, ...detail } : null;
+      return detail ? { job: { ...summary, ...detail }, failedId: null } : { job: null, failedId: summary.id };
     } catch (err) {
       if (signal?.aborted) throw err;
-      return null;
+      return { job: null, failedId: summary.id };
     }
   });
-  const jobs = details.filter((job): job is Job => job !== null);
+  const jobs = details
+    .map((entry) => entry.job)
+    .filter((job): job is Job => job !== null);
+  const failedJobIds = details
+    .map((entry) => entry.failedId)
+    .filter((id): id is string => id !== null);
 
   const deadlines: JobDeadlines = {};
   await mapLimit(jobs, DETAIL_CONCURRENCY, async (job) => {
@@ -251,5 +256,9 @@ export async function loadNeedsActions(
     deadlines[job.id] = await fetchAllAutoReleaseDeadlines(job, signal);
   });
 
-  return { items: deriveNeedsActions(jobs, address, { now: now(), deadlines }), jobs };
+  return {
+    items: deriveNeedsActions(jobs, address, { now: now(), deadlines }),
+    jobs,
+    failedJobIds,
+  };
 }
