@@ -609,3 +609,50 @@ export const ARBITER_PANEL_CONTRAST_PAIRS: readonly ArbiterContrastPair[] = [
     minRatio: WCAG_AA_NON_TEXT,
   },
 ];
+
+
+export interface PercentageSplitPreview {
+  clientPercent: number;
+  freelancerPercent: number;
+  clientAmount: number;
+  freelancerAmount: number;
+  valid: boolean;
+}
+
+/**
+ * Computes a deterministic percentage-split ruling preview for an arbiter
+ * dispute resolution, rounding to 7 decimal places (Stellar stroop precision).
+ */
+export function computePercentageSplitPreview(
+  totalAmount: number,
+  clientPercent: number
+): PercentageSplitPreview {
+  if (
+    !Number.isFinite(totalAmount) ||
+    totalAmount < 0 ||
+    !Number.isFinite(clientPercent) ||
+    clientPercent < 0 ||
+    clientPercent > 100
+  ) {
+    return {
+      clientPercent: 0,
+      freelancerPercent: 0,
+      clientAmount: 0,
+      freelancerAmount: 0,
+      valid: false,
+    };
+  }
+
+  const normalizedClientPct = Math.round(clientPercent * 100) / 100;
+  const freelancerPercent = Math.round((100 - normalizedClientPct) * 100) / 100;
+  const clientAmount = Math.round(totalAmount * (normalizedClientPct / 100) * 1e7) / 1e7;
+  const freelancerAmount = Math.round((totalAmount - clientAmount) * 1e7) / 1e7;
+
+  return {
+    clientPercent: normalizedClientPct,
+    freelancerPercent,
+    clientAmount,
+    freelancerAmount,
+    valid: true,
+  };
+}
