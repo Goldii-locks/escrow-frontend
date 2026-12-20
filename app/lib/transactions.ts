@@ -157,7 +157,7 @@ export async function runContractAction(
     return txHash;
   } catch (err) {
     handlers.setPhase(key, "error");
-    if (err instanceof Error && "txHash" in err && err.txHash) {
+    if (err instanceof Error && "txHash" in err && typeof err.txHash === "string") {
       handlers.setTxHash(key, err.txHash);
     }
     handlers.setError(key, formatTxError(err));
