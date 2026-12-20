@@ -127,6 +127,7 @@ jobs:
             NEXT_PUBLIC_DEFAULT_ARBITER=${{ vars.DEFAULT_ARBITER }}
             NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=${{ vars.WALLETCONNECT_PROJECT_ID }}
             NEXT_PUBLIC_CLIENT_ERROR_REPORTING=${{ vars.CLIENT_ERROR_REPORTING }}
+            NEXT_PUBLIC_TOKEN_FAUCET_URL=${{ vars.TOKEN_FAUCET_URL }}
           tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ steps.meta.outputs.tag }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
