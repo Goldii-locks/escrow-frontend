@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 import "../landing.css";
 import LandingNav from "@/app/components/LandingNav";
