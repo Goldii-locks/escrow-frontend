@@ -48,6 +48,8 @@ const DeliverableAttachModal = dynamic(() => import("@/app/components/Deliverabl
 });
 const AddEvidenceModal = dynamic(() => import("@/app/components/AddEvidenceModal"), { ssr: false });
 import RefundPanel from "@/app/components/RefundPanel";
+import CancelEscrowPanel from "@/app/components/CancelEscrowPanel";
+import ExtendMilestoneDeadlinePanel from "@/app/components/ExtendMilestoneDeadlinePanel";
 const RefundConfirmModal = dynamic(() => import("@/app/components/RefundConfirmModal"), {
   ssr: false,
 });
@@ -963,6 +965,39 @@ export default function Dashboard() {
       { type: "address", value: address },
       { type: "u32", value: index.toString() },
     ]);
+  };
+
+  // Issue #1059: either party can agree to (or withdraw from) a mutual
+  // cancellation. The backend doesn't allow these methods yet (#1154); the
+  // build-tx call below simply surfaces that rejection through the normal
+  // error path until it does.
+  const handleCancelEscrow = async () => {
+    if (!address || !expandedJobId) return null;
+    return executeTx(actionKey(expandedJobId, "cancel_escrow"), "cancel_escrow", [
+      { type: "address", value: address },
+    ]);
+  };
+
+  const handleRevokeCancelApproval = async () => {
+    if (!address || !expandedJobId) return null;
+    return executeTx(actionKey(expandedJobId, "revoke_cancel_approval"), "revoke_cancel_approval", [
+      { type: "address", value: address },
+    ]);
+  };
+
+  // Issue #1060: only the client can extend a milestone's auto-release
+  // deadline. Same not-yet-allowed caveat as #1059 above (backend #1154).
+  const handleExtendMilestoneDeadline = async (milestoneIndex: number, extraSeconds: number) => {
+    if (!address || !expandedJobId) return null;
+    return executeTx(
+      actionKey(expandedJobId, "extend_milestone_deadline", milestoneIndex),
+      "extend_milestone_deadline",
+      [
+        { type: "address", value: address },
+        { type: "u32", value: milestoneIndex.toString() },
+        { type: "u32", value: extraSeconds.toString() },
+      ]
+    );
   };
 
   const handleMarkDelivered = (i: number) => {
@@ -2135,6 +2170,50 @@ export default function Dashboard() {
           }
           refundError={
             expandedJobId && refundActionKey != null ? getState(refundActionKey)?.error : undefined
+          }
+        />
+      )}
+
+      {/* #1059: mutual cancellation (agree / withdraw agreement). */}
+      {expandedJob && (
+        <CancelEscrowPanel
+          isClient={isClient}
+          isFreelancer={isFreelancer}
+          lockKind={escrowLock.kind}
+          onCancel={handleCancelEscrow}
+          onRevoke={handleRevokeCancelApproval}
+          cancelState={
+            expandedJobId ? getState(actionKey(expandedJobId, "cancel_escrow")) : getState("empty")
+          }
+          revokeState={
+            expandedJobId
+              ? getState(actionKey(expandedJobId, "revoke_cancel_approval"))
+              : getState("empty")
+          }
+          isCancelPending={
+            expandedJobId ? isPending(actionKey(expandedJobId, "cancel_escrow")) : false
+          }
+          isRevokePending={
+            expandedJobId ? isPending(actionKey(expandedJobId, "revoke_cancel_approval")) : false
+          }
+        />
+      )}
+
+      {/* #1060: client-only milestone deadline extension. */}
+      {expandedJob && (
+        <ExtendMilestoneDeadlinePanel
+          milestones={milestoneList}
+          isClient={isClient}
+          onExtend={handleExtendMilestoneDeadline}
+          getExtendState={(index) =>
+            expandedJobId
+              ? getState(actionKey(expandedJobId, "extend_milestone_deadline", index))
+              : getState("empty")
+          }
+          isExtendPending={(index) =>
+            expandedJobId
+              ? isPending(actionKey(expandedJobId, "extend_milestone_deadline", index))
+              : false
           }
         />
       )}
