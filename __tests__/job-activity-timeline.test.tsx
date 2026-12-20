@@ -157,6 +157,51 @@ describe("JobActivityTimeline", () => {
     expect(fetchMock.mock.calls[1][0]).toContain("page=2");
   });
 
+  it("sends event_type and resets to page 1 when the filter changes, without client-side filtering the loaded page (#1010)", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(respond([event(1, "initialized"), event(2, "funded")], 2))
+      .mockResolvedValueOnce(respond([event(3, "disputed")], 1));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<JobActivityTimeline contractId="CJOB" />);
+    await screen.findAllByTestId("job-activity-event");
+    expect(fetchMock.mock.calls[0][0]).not.toContain("event_type");
+
+    fireEvent.change(screen.getByLabelText("Filter by event type"), {
+      target: { value: "disputed" },
+    });
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(fetchMock.mock.calls[1][0]).toContain("page=1");
+    expect(fetchMock.mock.calls[1][0]).toContain("event_type=disputed");
+    const items = await screen.findAllByTestId("job-activity-event");
+    expect(items).toHaveLength(1);
+    expect(items[0]).toHaveTextContent("Dispute raised");
+  });
+
+  it("omits event_type entirely when 'All activity' is selected", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(respond([event(1, "initialized")], 1));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<JobActivityTimeline contractId="CJOB" />);
+    await screen.findAllByTestId("job-activity-event");
+
+    // "All activity" is already selected, so narrow first, then go back to it.
+    fireEvent.change(screen.getByLabelText("Filter by event type"), {
+      target: { value: "disputed" },
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(fetchMock.mock.calls[1][0]).toContain("event_type=disputed");
+
+    fireEvent.change(screen.getByLabelText("Filter by event type"), {
+      target: { value: "all" },
+    });
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    expect(fetchMock.mock.calls[2][0]).not.toContain("event_type");
+  });
+
   it("shows an error when the history request fails", async () => {
     vi.stubGlobal(
       "fetch",
