@@ -51,6 +51,9 @@ import RefundPanel from "@/app/components/RefundPanel";
 const RefundConfirmModal = dynamic(() => import("@/app/components/RefundConfirmModal"), {
   ssr: false,
 });
+import ReplaceArbiterPanel from "@/app/components/ReplaceArbiterPanel";
+import RotateFreelancerPanel from "@/app/components/RotateFreelancerPanel";
+import WithdrawToPanel from "@/app/components/WithdrawToPanel";
 import {
   JobListResponseSchema,
   JobDetailResponseSchema,
@@ -1086,6 +1089,46 @@ export default function Dashboard() {
     return executeTx(`sweep-${token}`, "sweep_excess", buildSweepExcessArgs(address, token));
   };
 
+  // #1061: replace_arbiter is not yet in the backend's build-tx allow-list
+  // (#1154), so this will fail with a ValidationError until that lands.
+  const handleReplaceArbiter = async (newArbiter: string) => {
+    if (!expandedJobId) return null;
+
+    return executeTx(actionKey(expandedJobId, "replace-arbiter"), "replace_arbiter", [
+      { type: "address", value: newArbiter },
+    ]);
+  };
+
+  // #1062: rotate_freelancer is not yet in the backend's build-tx allow-list
+  // (#1154), so this will fail with a ValidationError until that lands.
+  const handleRotateFreelancer = async (newFreelancer: string) => {
+    if (!expandedJobId) return null;
+
+    return executeTx(actionKey(expandedJobId, "rotate-freelancer"), "rotate_freelancer", [
+      { type: "address", value: newFreelancer },
+    ]);
+  };
+
+  // #1063: withdraw/withdraw_to are not yet in the backend's build-tx
+  // allow-list (#1154), so these will fail with a ValidationError until that
+  // lands.
+  const handleWithdraw = async () => {
+    if (!address || !expandedJobId) return null;
+
+    return executeTx(actionKey(expandedJobId, "withdraw"), "withdraw", [
+      { type: "address", value: address },
+    ]);
+  };
+
+  const handleWithdrawTo = async (recipient: string) => {
+    if (!address || !expandedJobId) return null;
+
+    return executeTx(actionKey(expandedJobId, "withdraw"), "withdraw_to", [
+      { type: "address", value: address },
+      { type: "address", value: recipient },
+    ]);
+  };
+
   const handleDispute = (i: number) => {
     // Issue #828: clear any error left by a previous failed attempt so a
     // re-opened modal doesn't show a stale failure before submitting.
@@ -1886,6 +1929,43 @@ export default function Dashboard() {
                                     isSweepPending={(token) => isPending(`sweep-${token}`)}
                                   />
                                 )}
+
+                                {/* #1061 */}
+                                <ReplaceArbiterPanel
+                                  currentArbiter={expandedJob.arbiter}
+                                  isClient={isClient}
+                                  onReplace={handleReplaceArbiter}
+                                  isReplacePending={isPending(
+                                    actionKey(expandedJob.id, "replace-arbiter")
+                                  )}
+                                  replaceState={getState(
+                                    actionKey(expandedJob.id, "replace-arbiter")
+                                  )}
+                                />
+
+                                {/* #1062 */}
+                                <RotateFreelancerPanel
+                                  currentFreelancer={expandedJob.freelancer}
+                                  isClient={isClient}
+                                  onRotate={handleRotateFreelancer}
+                                  isRotatePending={isPending(
+                                    actionKey(expandedJob.id, "rotate-freelancer")
+                                  )}
+                                  rotateState={getState(
+                                    actionKey(expandedJob.id, "rotate-freelancer")
+                                  )}
+                                />
+
+                                {/* #1063 */}
+                                <WithdrawToPanel
+                                  isFreelancer={isFreelancer}
+                                  onWithdraw={handleWithdraw}
+                                  onWithdrawTo={handleWithdrawTo}
+                                  isWithdrawPending={isPending(
+                                    actionKey(expandedJob.id, "withdraw")
+                                  )}
+                                  withdrawState={getState(actionKey(expandedJob.id, "withdraw"))}
+                                />
 
                                 <JobActivityTimeline
                                   key={expandedJob.id}
