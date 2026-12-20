@@ -75,8 +75,7 @@ export default function NotificationBell({
   const isDropdownOpen = controlledIsOpen ?? internalIsOpen;
 
   const showUnreadDotOrBadge =
-    (hasUnread !== undefined ? hasUnread : resolvedUnreadCount > 0) ||
-    resolvedUnreadCount > 0;
+    (hasUnread !== undefined ? hasUnread : resolvedUnreadCount > 0) || resolvedUnreadCount > 0;
 
   const handleToggle = () => {
     if (disabled) return;
@@ -99,10 +98,7 @@ export default function NotificationBell({
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page";
 
   return (
-    <div
-      className={`relative inline-block ${className}`}
-      data-testid="notification-bell-container"
-    >
+    <div className={`relative inline-block ${className}`} data-testid="notification-bell-container">
       <button
         type="button"
         data-testid="notification-bell"
@@ -145,9 +141,7 @@ export default function NotificationBell({
           <span
             data-testid="notification-badge"
             aria-label={
-              resolvedUnreadCount > 0
-                ? `${resolvedUnreadCount} unread notifications`
-                : undefined
+              resolvedUnreadCount > 0 ? `${resolvedUnreadCount} unread notifications` : undefined
             }
             className={`absolute -top-1 -right-1 flex items-center justify-center rounded-full border-2 border-surface-page bg-accent text-white text-xs font-bold ${
               resolvedUnreadCount > 0
@@ -170,6 +164,9 @@ export default function NotificationBell({
           <div className="px-4 py-3 border-b border-gray-800 flex items-center justify-between bg-gray-950/60">
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-semibold text-white">Notifications</h3>
+              <a href="/settings" className="text-xs text-indigo-400 hover:text-indigo-300 ml-2">
+                Settings
+              </a>
               {resolvedUnreadCount > 0 && (
                 <span className="text-xs bg-indigo-950 text-indigo-300 font-mono px-2 py-0.5 rounded-full border border-indigo-800">
                   {resolvedUnreadCount} new
@@ -224,7 +221,16 @@ export default function NotificationBell({
                   key={item.id}
                   data-testid={`notification-item-${item.id}`}
                   data-read={item.read}
+                  role={onNotificationClick ? "button" : undefined}
+                  tabIndex={onNotificationClick ? 0 : undefined}
                   onClick={() => onNotificationClick?.(item)}
+                  onKeyDown={(e) => {
+                    if (!onNotificationClick) return;
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onNotificationClick(item);
+                    }
+                  }}
                   className={`px-4 py-3 hover:bg-gray-800/50 transition cursor-pointer flex items-start justify-between gap-3 ${
                     !item.read ? "bg-indigo-950/20" : ""
                   }`}
@@ -245,12 +251,8 @@ export default function NotificationBell({
                         />
                       )}
                     </div>
-                    <p className="text-xs text-gray-400 line-clamp-2 mt-0.5">
-                      {item.message}
-                    </p>
-                    <p className="text-[10px] text-gray-500 font-mono mt-1">
-                      {item.timestamp}
-                    </p>
+                    <p className="text-xs text-gray-400 line-clamp-2 mt-0.5">{item.message}</p>
+                    <p className="text-[10px] text-gray-500 font-mono mt-1">{item.timestamp}</p>
                   </div>
                 </div>
               ))

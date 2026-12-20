@@ -4,12 +4,15 @@
 # passed as build args — they're inlined into the bundle, so the image is
 # environment-specific and a contract change requires a rebuild.
 #
-# Keep the existing ci.yml as-is. This runs alongside it, not instead.
+# Triggered only after the CI workflow completes successfully on main, so a
+# failing test or build never ships to production.
 
 name: Deploy frontend to AWS
 
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
     inputs:
@@ -20,6 +23,7 @@ on:
 permissions:
   id-token: write
   contents: read
+  actions: read
 
 env:
   AWS_REGION: af-south-1
@@ -32,43 +36,98 @@ concurrency:
 
 jobs:
   build:
+    # For workflow_run triggers, deploy only a successful CI run for a push to
+    # main in this repository. `branches: [main]` alone also matches a pull
+    # request from a fork whose branch is named main, which must never deploy.
+    # workflow_dispatch bypasses this gate (manual redeploy).
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     outputs:
       image_tag: ${{ steps.meta.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Require successful CI for the selected SHA
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          OK=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow CI --commit "$GITHUB_SHA" \
+            --status success --json conclusion --jq 'length')
+          [ "${OK:-0}" -gt 0 ] || { echo "::error::CI has not succeeded for ${GITHUB_SHA}; refusing to deploy"; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Pin to the exact commit that CI passed, not whatever HEAD is now.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - id: meta
-        run: echo "tag=${GITHUB_SHA::12}-${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+        env:
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: echo "tag=${DEPLOY_SHA::12}-${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
 
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - id: ecr
-        uses: aws-actions/amazon-ecr-login@v2
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Resolve contract ID
         id: contract
+        # Inputs go through env, not ${{ }} in the script, so a crafted
+        # contract_id cannot inject shell.
+        env:
+          INPUT_CID: ${{ inputs.contract_id }}
+          VAR_CID: ${{ vars.CONTRACT_ID }}
         run: |
-          CID="${{ inputs.contract_id }}"
-          [ -n "$CID" ] || CID="${{ vars.CONTRACT_ID }}"
+          CID="$INPUT_CID"
+          [ -n "$CID" ] || CID="$VAR_CID"
           [ -n "$CID" ] || { echo "::error::no CONTRACT_ID — set the repo variable"; exit 1; }
           echo "id=${CID}" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/build-push-action@v6
+      - name: Validate contract ID format
+        env:
+          CID: ${{ steps.contract.outputs.id }}
+        run: |
+          # Stellar contract addresses start with C followed by 55 base-32 chars (A-Z2-7)
+          if ! echo "$CID" | grep -qE '^C[A-Z2-7]{55}$'; then
+            echo "::error::Invalid contract ID '${CID}'. Expected a Stellar contract address matching ^C[A-Z2-7]{55}$ (56 characters, starts with C, base-32 alphabet)."
+            exit 1
+          fi
+          echo "Contract ID format is valid: ${CID}"
+
+      - name: Validate factory contract ID
+        env:
+          FID: ${{ vars.FACTORY_CONTRACT_ID }}
+        run: |
+          [ -n "$FID" ] || { echo "::error::no FACTORY_CONTRACT_ID — set the repo variable"; exit 1; }
+          if ! echo "$FID" | grep -qE '^C[A-Z2-7]{55}$'; then
+            echo "::error::Invalid factory contract ID '${FID}'. Expected ^C[A-Z2-7]{55}$."
+            exit 1
+          fi
+
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           push: true
           platforms: linux/arm64
           build-args: |
+            NEXT_PUBLIC_SITE_URL=${{ vars.NEXT_PUBLIC_SITE_URL }}
             NEXT_PUBLIC_BACKEND_URL=${{ vars.PUBLIC_ORIGIN }}
             NEXT_PUBLIC_CONTRACT_ID=${{ steps.contract.outputs.id }}
+            NEXT_PUBLIC_FACTORY_CONTRACT_ID=${{ vars.FACTORY_CONTRACT_ID }}
             NEXT_PUBLIC_SOROBAN_RPC_URL=${{ vars.SOROBAN_RPC_URL }}
             NEXT_PUBLIC_SOROBAN_NETWORK_PASSPHRASE=${{ vars.SOROBAN_NETWORK_PASSPHRASE }}
+            NEXT_PUBLIC_DEFAULT_ARBITER=${{ vars.DEFAULT_ARBITER }}
+            NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=${{ vars.WALLETCONNECT_PROJECT_ID }}
+            NEXT_PUBLIC_CLIENT_ERROR_REPORTING=${{ vars.CLIENT_ERROR_REPORTING }}
+            NEXT_PUBLIC_TOKEN_FAUCET_URL=${{ vars.TOKEN_FAUCET_URL }}
           tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ steps.meta.outputs.tag }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -76,11 +135,40 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    # Configure required reviewers on this environment in repo settings.
+    environment: production
     steps:
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+
+      - name: Record deploy
+        run: |
+          echo "Deploying image ${{ needs.build.outputs.image_tag }} at commit ${{ github.event.workflow_run.head_sha || github.sha }}"
+          {
+            echo "### Production deploy"
+            echo "- Image tag: ${{ needs.build.outputs.image_tag }}"
+            echo "- Commit: ${{ github.event.workflow_run.head_sha || github.sha }}"
+            echo "- Record in CHANGELOG.md under a dated heading, using PR titles labelled user-facing."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Record previous tag
+        id: prev
+        run: |
+          set -euo pipefail
+          # deploy.sh records the running tag in /opt/escrow/state/frontend.tag
+          # before replacing it; read it here so a rollback target exists.
+          CMD_ID=$(aws ssm send-command \
+            --document-name "AWS-RunShellScript" \
+            --targets "Key=tag:Role,Values=escrow-prod" \
+            --parameters 'commands=["cat /opt/escrow/state/frontend.tag 2>/dev/null || true"]' \
+            --query 'Command.CommandId' --output text)
+          sleep 10
+          PREV=$(aws ssm list-command-invocations --command-id "$CMD_ID" --details \
+            --query 'CommandInvocations[0].CommandPlugins[0].Output' --output text | tr -d '[:space:]')
+          [ "$PREV" != "None" ] || PREV=""
+          echo "tag=${PREV}" >> "$GITHUB_OUTPUT"
 
       - id: send
         run: |
@@ -118,5 +206,22 @@ jobs:
           curl -fsS --max-time 10 "${BASE}/healthz"
           # Deep link must return the exported .html, not a 404 and not index.
           curl -fsS --max-time 10 -o /dev/null -w '%{http_code}\n' "${BASE}/dashboard"
-          curl -fsS --max-time 15 "${BASE}/health" \
-            || echo "::warning::backend /health unreachable — expected while the soroban-sdk migration is outstanding"
+          curl -fsS --max-time 15 "${BASE}/health"
+          # A build without the factory ID renders the "not available" page.
+          if curl -fsS --max-time 10 "${BASE}/create" | grep -q "isn't available yet"; then
+            echo "::error::/create shows 'isn't available yet' — factory contract ID missing from build"
+            exit 1
+          fi
+
+      - name: Roll back to previous tag
+        if: failure() && steps.prev.outputs.tag != ''
+        run: |
+          set -euo pipefail
+          PREV="${{ steps.prev.outputs.tag }}"
+          aws ssm send-command \
+            --document-name "AWS-RunShellScript" \
+            --targets "Key=tag:Role,Values=escrow-prod" \
+            --comment "rollback frontend ${PREV}" \
+            --parameters "commands=[\"/opt/escrow/deploy.sh frontend ${PREV}\"]" >/dev/null
+          echo "::error::deploy failed; rolled back to ${PREV}"
+          exit 1
