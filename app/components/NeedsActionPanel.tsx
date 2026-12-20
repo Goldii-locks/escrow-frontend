@@ -45,6 +45,7 @@ export default function NeedsActionPanel({
   const [loadedAt, setLoadedAt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [failedCount, setFailedCount] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -58,6 +59,7 @@ export default function NeedsActionPanel({
         });
         if (controller.signal.aborted) return;
         setItems(result.items);
+        setFailedCount(result.failedJobIds?.length ?? 0);
         setJobs(Object.fromEntries(result.jobs.map((job) => [job.id, job])));
         setLoadedAt(now);
         setError(false);
@@ -87,6 +89,12 @@ export default function NeedsActionPanel({
           </span>
         )}
       </div>
+
+      {failedCount > 0 && (
+        <p className="text-xs text-warning-soft" data-testid="needs-action-partial-warning">
+          Could not load details for {failedCount} {failedCount === 1 ? "job" : "jobs"}.
+        </p>
+      )}
 
       {loading && items.length === 0 ? (
         <p className="text-xs text-text-muted" aria-live="polite">
