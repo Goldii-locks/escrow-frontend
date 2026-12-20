@@ -347,7 +347,9 @@ export function formatTxError(err: unknown, walletId?: string): string {
     }
 
     reportClientError({ source: "tx", message: err.message || err.name });
-    return err.message || "Something went wrong. Please try again.";
+    const txHash = "txHash" in err ? (err as { txHash?: unknown }).txHash : undefined;
+    const baseMessage = err.message || "Something went wrong. Please try again.";
+    return typeof txHash === "string" && txHash ? `${baseMessage} (tx: ${txHash})` : baseMessage;
   }
 
   reportClientError({ source: "tx", message: String(err) });

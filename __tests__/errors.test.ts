@@ -148,3 +148,16 @@ describe("ERROR_MESSAGES completeness (#803)", () => {
     expect(FACTORY_ERROR_MESSAGES[3]).toBeTypeOf("string");
   });
 });
+
+describe("formatTxError with a transaction hash (#1036)", () => {
+  it("appends the hash carried by the error so the user can find the transaction", () => {
+    const err = Object.assign(new Error("Your transaction was rejected by the network."), {
+      txHash: "abc123",
+    });
+    expect(formatTxError(err)).toBe("Your transaction was rejected by the network. (tx: abc123)");
+  });
+
+  it("leaves errors without a hash unchanged", () => {
+    expect(formatTxError(new Error("Plain failure"))).toBe("Plain failure");
+  });
+});
