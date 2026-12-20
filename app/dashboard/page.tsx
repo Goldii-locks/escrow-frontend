@@ -161,16 +161,19 @@ export default function Dashboard() {
 
   const totalPages = Math.max(1, Math.ceil((total || jobs.length || 1) / limit));
 
-  const fetchJobs = useCallback(async () => {
-    if (!address) {
-      setFetchLoading(false);
-      setJobs([]);
-      setExpandedJobId(null);
-      return;
-    }
+  const fetchJobs = useCallback(
+    async (clearOnError = true, setLoading = true) => {
+      if (!address) {
+        setFetchLoading(false);
+        setJobs([]);
+        setExpandedJobId(null);
+        return;
+      }
 
-    setFetchLoading(true);
-    setError(null);
+      if (setLoading) {
+        setFetchLoading(true);
+      }
+      setError(null);
 
     try {
       const params = new URLSearchParams({
@@ -191,16 +194,20 @@ export default function Dashboard() {
       );
       if (res.status === 429) {
         setError("You're doing that too fast. Please wait a moment and try again.");
-        setJobs([]);
+        if (clearOnError) {
+          setJobs([]);
+        }
         return;
       }
       const data = (await res.json()) as JobPageResponse;
 
       if (data.success === false) {
         setError(data.error || "Failed to fetch jobs");
-        setJobs([]);
-        setTotal(0);
-        setExpandedJobId(null);
+        if (clearOnError) {
+          setJobs([]);
+          setTotal(0);
+          setExpandedJobId(null);
+        }
         return;
       }
 
@@ -218,9 +225,11 @@ export default function Dashboard() {
       });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to connect to backend");
-      setJobs([]);
-      setTotal(0);
-      setExpandedJobId(null);
+      if (clearOnError) {
+        setJobs([]);
+        setTotal(0);
+        setExpandedJobId(null);
+      }
     } finally {
       setFetchLoading(false);
     }
@@ -291,7 +300,7 @@ export default function Dashboard() {
     if (!address) return;
 
     const interval = setInterval(() => {
-      void fetchJobs();
+      void fetchJobs(false, false);
       if (expandedJobId) {
         void fetchJobDetails(expandedJobId, true);
       }
@@ -528,27 +537,37 @@ export default function Dashboard() {
 
             {fetchLoading ? (
               <LoadingSkeleton />
-            ) : error ? (
-              <div
-                className="text-center text-red-400 bg-red-950/20 border border-red-800 rounded-lg p-4 animate-shake"
-                role="alert"
-                aria-live="assertive"
-                data-testid="dashboard-error-alert"
-              >
-                <p className="font-semibold mb-1">Error loading jobs</p>
-                <p className="text-sm">{error}</p>
-              </div>
-            ) : jobs.length === 0 ? (
-              <EmptyStateCard
-                testId="dashboard-empty-state"
-                ariaLabel="No jobs"
-                title="No jobs found"
-                description="You don't have any jobs yet. Connect your wallet to see jobs you're involved in as a client, freelancer, or arbiter. Create one to get started."
-                icon="briefcase"
-                badges={["Client", "Freelancer", "Arbiter"]}
-              />
             ) : (
-              <div className="space-y-3 sm:space-y-5">
+              <>
+                {error && (
+                  <div
+                    className="text-center text-red-400 bg-red-950/20 border border-red-800 rounded-lg p-4 animate-shake"
+                    role="alert"
+                    aria-live="assertive"
+                    data-testid="dashboard-error-alert"
+                  >
+                    <p className="font-semibold mb-1">Error loading jobs</p>
+                    <p className="text-sm">{error}</p>
+                    <button
+                      type="button"
+                      onClick={() => void fetchJobs()}
+                      className="mt-2 text-xs underline underline-offset-4 hover:text-red-300"
+                    >
+                      Try again
+                    </button>
+                  </div>
+                )}
+                {jobs.length === 0 ? (
+                  <EmptyStateCard
+                    testId="dashboard-empty-state"
+                    ariaLabel="No jobs"
+                    title="No jobs found"
+                    description="You don't have any jobs yet. Connect your wallet to see jobs you're involved in as a client, freelancer, or arbiter. Create one to get started."
+                    icon="briefcase"
+                    badges={["Client", "Freelancer", "Arbiter"]}
+                  />
+                ) : (
+                  <div className="space-y-3 sm:space-y-5">
                 <div className="border border-gray-800 rounded-lg sm:rounded-xl bg-gray-900 overflow-hidden overflow-x-auto" role="region" aria-label="Jobs list">
                   {jobs.map((job, index) => {
                     const isExpanded = expandedJobId === job.id;
@@ -720,7 +739,9 @@ export default function Dashboard() {
                   </button>
                 </nav>
               </div>
-            )}
+              )}
+            </>
+          )}
           </div>
         )}
       </main>
