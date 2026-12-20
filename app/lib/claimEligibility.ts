@@ -3,8 +3,6 @@
  * claimed, centred on the auto-release deadline computation.
  */
 
-import { BACKEND_URL } from "@/app/lib/transactions";
-
 /**
  * Convert a deliveredAt value (epoch seconds or milliseconds, or an ISO
  * string) into epoch milliseconds. Values below 1e12 are treated as seconds

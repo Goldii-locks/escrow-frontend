@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  HistoryEventSchema,
-  HistoryResponseSchema,
   mapHistoryEvent,
   parseHistoryResponse,
   type HistoryEvent,

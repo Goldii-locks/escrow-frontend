@@ -1,13 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import LoadingSkeleton from "./LoadingSkeleton";
 import {
   HistoryEvent,
   HistoryResponse,
   mapHistoryEvent,
   parseHistoryResponse,
-  type HistoryData,
 } from "@/app/lib/api_schemas";
 
 interface JobActivityTimelineProps {
@@ -43,39 +42,34 @@ export default function JobActivityTimeline({
   isLoading: externalLoading = false,
   className = "",
 }: JobActivityTimelineProps) {
-  const [events, setEvents] = useState<MappedHistoryEvent[]>(
+  const [events, setEvents] = useState<MappedHistoryEvent[]>(() =>
     (initialEvents ?? []).map(mapHistoryEvent),
   );
   const [loading, setLoading] = useState<boolean>(!initialEvents);
   const [error, setError] = useState<string | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState<boolean>(true);
-  const mountedRef = useRef(true);
 
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const loadPage = useCallback(
-    async (next: string | null, append: boolean) => {
-      if (!mountedRef.current) return;
-      setLoading(true);
-      setError(null);
-
-      const url =
+  const buildUrl = useCallback(
+    (next: string | null): string => {
+      const base =
         apiEndpoint ||
         `${typeof process !== "undefined" && process.env.NEXT_PUBLIC_BACKEND_URL
           ? process.env.NEXT_PUBLIC_BACKEND_URL
           : "http://localhost:3001"
-        }/api/jobs/${encodeURIComponent(contractId)}/history?includeTotal=true${
-          next ? `&cursor=${encodeURIComponent(next)}` : ""
-        }`;
+        }/api/jobs/${encodeURIComponent(contractId)}/history`;
+      return `${base}?includeTotal=true${next ? `&cursor=${encodeURIComponent(next)}` : ""}`;
+    },
+    [apiEndpoint, contractId],
+  );
+
+  const loadPage = useCallback(
+    async (next: string | null, append: boolean): Promise<void> => {
+      setLoading(true);
+      setError(null);
 
       try {
-        const res = await fetch(url, { cache: "no-store" });
+        const res = await fetch(buildUrl(next), { cache: "no-store" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const body = await res.json();
         const parsed: HistoryResponse = parseHistoryResponse(body);
@@ -90,30 +84,48 @@ export default function JobActivityTimeline({
         setCursor(parsed.data.nextCursor ?? null);
         setHasMore(!!parsed.data.nextCursor);
       } catch (err) {
-        if (mountedRef.current) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Failed to load activity.",
-          );
-        }
+        setError(
+          err instanceof Error ? err.message : "Failed to load activity.",
+        );
       } finally {
-        if (mountedRef.current) setLoading(false);
+        setLoading(false);
       }
     },
-    [apiEndpoint, contractId],
+    [buildUrl],
   );
 
   useEffect(() => {
-    if (initialEvents) {
-      setEvents((initialEvents ?? []).map(mapHistoryEvent));
-      setLoading(false);
-      setCursor(null);
-      setHasMore(false);
-      return;
-    }
-    loadPage(null, false);
-  }, [contractId, apiEndpoint, initialEvents, loadPage]);
+    if (initialEvents) return;
+
+    let isMounted = true;
+    const controller = new AbortController();
+
+    fetch(buildUrl(null), { signal: controller.signal, cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const body = await res.json();
+        const parsed: HistoryResponse = parseHistoryResponse(body);
+        const nextEvents = parsed.data.events.map(mapHistoryEvent);
+        if (!isMounted) return;
+        setEvents(nextEvents);
+        setCursor(parsed.data.nextCursor ?? null);
+        setHasMore(!!parsed.data.nextCursor);
+      })
+      .catch((err) => {
+        if (!isMounted) return;
+        setError(
+          err instanceof Error ? err.message : "Failed to load activity.",
+        );
+      })
+      .finally(() => {
+        if (isMounted) setLoading(false);
+      });
+
+    return () => {
+      isMounted = false;
+      controller.abort();
+    };
+  }, [contractId, apiEndpoint, initialEvents, buildUrl]);
 
   const loadMore = useCallback(() => {
     if (loading || !hasMore || !cursor) return;
