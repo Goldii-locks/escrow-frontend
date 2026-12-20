@@ -18,12 +18,12 @@ vi.mock("@/app/lib/network", () => ({
 const ACTION: WhitelistAction = { kind: "add", token: "CABC123" };
 
 describe("WhitelistConfirmModal keyboard handling (#1049)", () => {
-  let onCancel: ReturnType<typeof vi.fn>;
-  let onConfirm: ReturnType<typeof vi.fn>;
+  let onCancel: () => void;
+  let onConfirm: (action: WhitelistAction) => void;
 
   beforeEach(() => {
-    onCancel = vi.fn();
-    onConfirm = vi.fn();
+    onCancel = vi.fn<() => void>();
+    onConfirm = vi.fn<(action: WhitelistAction) => void>();
   });
 
   afterEach(() => {

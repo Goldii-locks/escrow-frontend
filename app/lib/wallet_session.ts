@@ -11,6 +11,7 @@ import {
   isConnected as isFreighterConnected,
 } from "@stellar/freighter-api";
 import { withWalletLoader } from "@/app/lib/wallet_loader";
+import { isWalletRejectedError } from "@/app/lib/errors";
 
 const LOG_PREFIX = "[wallet_session]";
 
