@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import DisputeReasonBackupPanel from "@/app/components/DisputeReasonBackupPanel";
-import { buildDisputeReasonBackupText, disputeReasonBackupFilename } from "@/app/components/DisputeReasonBackupPanel";
+import { buildDisputeReasonBackupText } from "@/app/components/DisputeReasonBackupPanel";
 import { useToast } from "@/app/context/ToastContext";
 
 vi.mock("@/app/context/ToastContext", () => ({

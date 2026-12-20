@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 export const NOW = Date.now();
 
 const WITHDRAW_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -38,6 +40,8 @@ export default function RefundPanel({
   onWithdrawUnaccepted,
   onReclaimOverdue,
 }: RefundPanelProps) {
+  const [now] = useState<number>(() => Date.now());
+
   if (!isClient) return null;
 
   if (!isFunded) {
@@ -58,11 +62,11 @@ export default function RefundPanel({
   }
 
   const allAccepted = milestones.every((m) => m.accepted);
-  const firstCreatedAt = milestones[0]?.createdAt ?? Date.now();
-  const timeSinceStart = Date.now() - firstCreatedAt;
+  const firstCreatedAt = milestones[0]?.createdAt ?? now;
+  const timeSinceStart = now - firstCreatedAt;
   const withdrawEligible = timeSinceStart >= WITHDRAW_WINDOW_MS;
   const overdueMilestones = milestones.filter(
-    (m) => !m.accepted && Date.now() - m.createdAt >= WITHDRAW_WINDOW_MS,
+    (m) => !m.accepted && now - m.createdAt >= WITHDRAW_WINDOW_MS,
   );
 
   return (
