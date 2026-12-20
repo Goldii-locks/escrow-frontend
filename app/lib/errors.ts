@@ -77,7 +77,9 @@ export function formatTxError(err: unknown): string {
       return "The contract rejected this transaction. Check the job state and try again.";
     }
 
-    return err.message || "Something went wrong. Please try again.";
+    const txHash = "txHash" in err ? (err as { txHash?: string }).txHash : undefined;
+    const baseMessage = err.message || "Something went wrong. Please try again.";
+    return txHash ? `${baseMessage} (tx: ${txHash})` : baseMessage;
   }
 
   return "Something went wrong. Please try again.";

@@ -4,6 +4,37 @@ export type ContractArg = { type: string; value: unknown };
 
 export type TxPhase = "idle" | "building" | "signing" | "submitting" | "success" | "error";
 
+/**
+ * Thrown when a submitted transaction is not confirmed within the timeout.
+ * Carries the locally computed transaction hash so the user can look it up
+ * on the explorer.
+ */
+export class TransactionConfirmationTimeoutError extends Error {
+  readonly txHash: string;
+
+  constructor(txHash: string) {
+    super(
+      "We could not confirm your transaction in time. It may still succeed; check the explorer before retrying."
+    );
+    this.name = "TransactionConfirmationTimeoutError";
+    this.txHash = txHash;
+  }
+}
+
+/**
+ * Thrown when a submitted transaction is rejected by the network.
+ * Carries the transaction hash so the user can inspect it on the explorer.
+ */
+export class TransactionRejectedError extends Error {
+  readonly txHash: string;
+
+  constructor(txHash: string) {
+    super(`Your transaction was rejected by the network (${txHash}).`);
+    this.name = "TransactionRejectedError";
+    this.txHash = txHash;
+  }
+}
+
 // =============================================================================
 // Backend constants
 // =============================================================================
@@ -126,6 +157,9 @@ export async function runContractAction(
     return txHash;
   } catch (err) {
     handlers.setPhase(key, "error");
+    if (err instanceof Error && "txHash" in err && err.txHash) {
+      handlers.setTxHash(key, err.txHash);
+    }
     handlers.setError(key, formatTxError(err));
     return null;
   }
