@@ -642,6 +642,26 @@ export default function Dashboard() {
   }, [fetchJobs]);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    const jobId = new URLSearchParams(window.location.search).get("job");
+    if (!jobId) return;
+    pinnedJobIdRef.current = jobId;
+    setExpandedJobId(jobId);
+    setFocusTarget({ jobId, milestoneIndex: null, nonce: Date.now() });
+  }, []);
+
+  useEffect(() => {
+    if (!expandedJobId) return;
+    if (pinnedJobIdRef.current !== expandedJobId) return;
+    const detail = jobDetails[expandedJobId];
+    if (!detail) return;
+    const onPage = jobs.some((j) => j.id === expandedJobId);
+    if (!onPage) {
+      setPinnedJob((prev) => (prev?.id === expandedJobId ? prev : detail));
+    }
+  }, [expandedJobId, jobDetails, jobs]);
+
+  useEffect(() => {
     let active = true;
 
     Promise.resolve().then(() => {
