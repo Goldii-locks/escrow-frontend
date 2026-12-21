@@ -8,6 +8,7 @@ import {
   WITHDRAW_UNACCEPTED_WINDOW_MS,
 } from "@/app/lib/milestone_actions";
 import { type Job } from "@/app/lib/api_schemas";
+import { useLedgerNow } from "@/app/hooks/useLedgerNow";
 
 export interface RefundPanelProps {
   /** The job (detail) whose refunds are being managed. */
@@ -27,8 +28,6 @@ export interface RefundPanelProps {
   /** Error message from the last refund attempt. */
   refundError?: string | null;
 }
-
-const NOW = Date.now();
 
 function toMs(value: number | string | null | undefined): number | null {
   if (value == null) return null;
@@ -57,6 +56,7 @@ export default function RefundPanel({
   isRefundPending = false,
   refundError = null,
 }: RefundPanelProps) {
+  const ledgerNow = useLedgerNow();
   const funded = job.funded === true;
   const milestoneCount = job.milestoneCount ?? job.milestones?.length ?? 0;
   const acceptedCount = job.acceptedCount ?? 0;
@@ -69,26 +69,25 @@ export default function RefundPanel({
         acceptedCount,
         milestoneCount,
         fundedAt: fundedMs ?? undefined,
-        now: NOW,
+        now: ledgerNow,
       }),
-    [funded, acceptedCount, milestoneCount, fundedMs]
+    [funded, acceptedCount, milestoneCount, fundedMs, ledgerNow]
   );
 
   const reclaimable = useMemo(() => {
-    const now = NOW;
     return (job.milestones ?? [])
       .map((m) => {
         const eligibility = getReclaimOverdueEligibility({
           status: m.status,
           funded: m.funded,
           dueAt: m.dueAt ?? undefined,
-          now,
+          now: ledgerNow,
         });
         const amountStroops = m.amount;
         return { ...m, eligibility, amountStroops };
       })
       .filter((e) => e.eligibility.eligible);
-  }, [job.milestones]);
+  }, [job.milestones, ledgerNow]);
 
   if (!isClient) return null;
   if (!funded) {
@@ -124,7 +123,8 @@ export default function RefundPanel({
             <span className="text-xs text-text-muted" data-testid="refund-panel-withdraw-timer">
               Available in{" "}
               <span className="font-mono">
-                {Math.ceil((WITHDRAW_UNACCEPTED_WINDOW_MS - (NOW - fundedMs)) / 1000 / 60)} min
+                {Math.ceil((WITHDRAW_UNACCEPTED_WINDOW_MS - (ledgerNow - fundedMs)) / 1000 / 60)}{" "}
+                min
               </span>
             </span>
           )}
