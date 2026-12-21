@@ -18,7 +18,9 @@
     "app/lib/safe_storage.ts": ["exports"],
     "app/lib/errors.ts": ["exports"],
     "app/lib/ledgerTime.ts": ["exports"],
-    "app/lib/arbiter_action_panel.ts": ["exports"]
+    "app/lib/arbiter_action_panel.ts": ["exports"],
+    "app/lib/stellar_expert.ts": ["exports"],
+    "app/lib/stellar_expert.ts": ["exports"]
   },
   "ignoreExportsUsedInFile": true
 }
