@@ -41,6 +41,7 @@ const mockSubmitCreateJob = vi.fn<() => Promise<string>>();
 vi.mock("@/app/(app)/create/submit", () => ({
   submitCreateJob: (...args: unknown[]) =>
     (mockSubmitCreateJob as (...a: unknown[]) => unknown)(...args),
+  randomSaltHex: () => "00".repeat(32),
 }));
 
 // useTokenCheck: return a neutral (no-issue) status by default.

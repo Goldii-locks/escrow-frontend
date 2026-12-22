@@ -22,9 +22,9 @@ export default function CreateJob() {
   const form = useCreateJobForm();
   // Fill freelancer/token/amounts/days from the link, once, without submitting (#1121).
   const prefillNotices = usePrefillFromUrl(form);
-  const { address, loading, phase, error, txHash } = form;
+  const { address, loading, phase, error, txHash, escrowContractId } = form;
 
-  if (txHash) return <SuccessScreen txHash={txHash} />;
+  if (txHash) return <SuccessScreen txHash={txHash} escrowContractId={escrowContractId} />;
 
   return (
     <div

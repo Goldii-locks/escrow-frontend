@@ -129,3 +129,27 @@ describe("validateBackendUrl", () => {
     expect(result.reason).toContain("ftp://x");
   });
 });
+
+describe("validateSiteUrl", () => {
+  it("accepts undefined", async () => {
+    const { validateSiteUrl } = await import("@/app/lib/config");
+    expect(validateSiteUrl(undefined)).toEqual({ ok: true });
+  });
+
+  it("accepts an empty string (falls back to default)", async () => {
+    const { validateSiteUrl } = await import("@/app/lib/config");
+    expect(validateSiteUrl("")).toEqual({ ok: true });
+  });
+
+  it("accepts a valid https URL", async () => {
+    const { validateSiteUrl } = await import("@/app/lib/config");
+    expect(validateSiteUrl("https://milestonepay.app")).toEqual({ ok: true });
+  });
+
+  it("rejects a value missing a scheme and names the variable", async () => {
+    const { validateSiteUrl } = await import("@/app/lib/config");
+    const result = validateSiteUrl("milestone.example.com");
+    expect(result.ok).toBe(false);
+    expect(result.reason).toContain("NEXT_PUBLIC_SITE_URL");
+  });
+});
