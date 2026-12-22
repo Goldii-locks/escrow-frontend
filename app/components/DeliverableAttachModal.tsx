@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import ButtonSpinner from "./ButtonSpinner";
 import {
+  base64ToBytes,
   buildDeliverableContent,
   hashDeliverableContent,
+  sha256BytesHex,
   type DeliverablePayload,
 } from "@/app/lib/deliverable_store";
 
@@ -151,10 +153,12 @@ export default function DeliverableAttachModal({
 
     setSubmitError(null);
 
+    const fileSha256 = file ? await sha256BytesHex(base64ToBytes(file.base64)) : undefined;
     const content = buildDeliverableContent({
       link: trimmedLink || undefined,
       note: trimmedNote || undefined,
       fileName: file?.name ?? undefined,
+      fileSha256,
     });
     const hash = await hashDeliverableContent(content);
 
@@ -163,7 +167,7 @@ export default function DeliverableAttachModal({
       link: trimmedLink || null,
       note: trimmedNote || null,
       ...(file != null
-        ? { fileBase64: file.base64, fileType: file.type, fileName: file.name }
+        ? { fileBase64: file.base64, fileType: file.type, fileName: file.name, fileSha256 }
         : {}),
     };
 
@@ -204,7 +208,8 @@ export default function DeliverableAttachModal({
 
         <p data-testid="deliverable-attach-modal-hint" className="mb-4 text-sm text-text-secondary">
           Optionally attach a link, note, or file. A SHA-256 of the content is recorded on-chain as
-          the deliverable proof; the content itself is stored off-chain.
+          the deliverable proof. The content is kept locally in this browser only (no backend
+          deliverable storage endpoint is configured).
         </p>
 
         <label htmlFor={LINK_FIELD_ID} className="mb-1 block text-xs text-text-muted">

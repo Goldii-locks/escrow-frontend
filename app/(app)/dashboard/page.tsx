@@ -1023,7 +1023,7 @@ export default function Dashboard() {
   const handleMarkDeliveredConfirm = async (hash: string, payload: DeliverablePayload) => {
     if (!address || deliverableMilestoneIndex === null || !expandedJobId) return;
 
-    // Store the content off-chain (best-effort; never blocks the on-chain call).
+    // Store the content locally (best-effort, no backend deliverable route).
     void storeDeliverable(expandedJobId, deliverableMilestoneIndex, payload);
 
     const args: { type: string; value: unknown }[] = [
@@ -1244,14 +1244,16 @@ export default function Dashboard() {
     payload: {
       title: string;
       description?: string | null;
+      note?: string | null;
       fileBase64?: string | null;
       fileType?: string | null;
       fileName?: string | null;
+      fileSha256?: string | null;
     }
   ) => {
     if (!address || evidenceMilestoneIndex === null || !expandedJobId) return;
 
-    // Store the content off-chain (best-effort).
+    // Store the content locally (best-effort).
     void storeDeliverable(expandedJobId, evidenceMilestoneIndex, {
       hash,
       ...payload,

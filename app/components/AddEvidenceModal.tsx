@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import ButtonSpinner from "./ButtonSpinner";
-import { hashDeliverableContent } from "@/app/lib/deliverable_store";
+import {
+  base64ToBytes,
+  buildDeliverableContent,
+  hashDeliverableContent,
+  sha256BytesHex,
+} from "@/app/lib/deliverable_store";
 
 export interface AddEvidenceModalProps {
   /** Whether the modal is visible. */
@@ -18,9 +23,11 @@ export interface AddEvidenceModalProps {
     payload: {
       title: string;
       description?: string | null;
+      note?: string | null;
       fileBase64?: string | null;
       fileType?: string | null;
       fileName?: string | null;
+      fileSha256?: string | null;
     }
   ) => void | Promise<void>;
   /** The disputed milestone being evidenced (for display). */
@@ -147,16 +154,21 @@ export default function AddEvidenceModal({
 
     setSubmitError(null);
 
-    const content = `title:${trimmedTitle}\n${trimmedDescription ? `note:${trimmedDescription}\n` : ""}${
-      file != null ? `file:${file.name}` : ""
-    }`;
+    const fileSha256 = file ? await sha256BytesHex(base64ToBytes(file.base64)) : undefined;
+    const content = buildDeliverableContent({
+      title: trimmedTitle,
+      note: trimmedDescription || undefined,
+      fileName: file?.name ?? undefined,
+      fileSha256,
+    });
     const hash = await hashDeliverableContent(content);
 
     const payload = {
       title: trimmedTitle,
       description: trimmedDescription || null,
+      note: trimmedDescription || null,
       ...(file != null
-        ? { fileBase64: file.base64, fileType: file.type, fileName: file.name }
+        ? { fileBase64: file.base64, fileType: file.type, fileName: file.name, fileSha256 }
         : {}),
     };
 
@@ -197,7 +209,8 @@ export default function AddEvidenceModal({
 
         <p data-testid="add-evidence-modal-hint" className="mb-4 text-sm text-text-secondary">
           Attach text and/or a file. The content is hashed (SHA-256) and recorded on-chain via
-          `submit_evidence`; the content itself is stored off-chain.
+          `submit_evidence`. The content is kept locally in this browser only (no backend
+          deliverable storage endpoint is configured).
         </p>
 
         <label htmlFor={TITLE_FIELD_ID} className="mb-1 block text-xs text-text-muted">
