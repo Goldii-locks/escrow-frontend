@@ -19,6 +19,7 @@
     "app/lib/errors.ts": ["exports"],
     "app/lib/ledgerTime.ts": ["exports"],
     "app/lib/arbiter_action_panel.ts": ["exports"],
+    "app/lib/stellar_expert.ts": ["exports"],
     "app/components/JobQrCode.tsx": ["files", "exports"]
   },
   "ignoreExportsUsedInFile": true
