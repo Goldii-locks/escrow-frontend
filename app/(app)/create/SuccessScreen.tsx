@@ -5,9 +5,9 @@ import Navbar from "@/app/components/Navbar";
 import CopyButton from "@/app/components/CopyButton";
 import TransactionHash from "@/app/components/TransactionHash";
 import { NETWORK_PASSPHRASE } from "@/app/lib/config";
-import { networkProseName } from "@/app/lib/network";
+import { explorerTxUrl, networkProseName } from "@/app/lib/network";
 
-/** Shown in place of the form once `initialize` has been submitted. */
+/** Shown in place of the form once `create_escrow` has been submitted. */
 export default function SuccessScreen({
   txHash,
   escrowContractId,
@@ -19,11 +19,6 @@ export default function SuccessScreen({
   const dashboardHref = escrowContractId
     ? `/dashboard?job=${encodeURIComponent(escrowContractId)}`
     : "/dashboard";
-  const networkName = networkProseName(NETWORK_PASSPHRASE);
-  const networkLabel =
-    networkName === "a custom network"
-      ? "a custom Stellar network"
-      : `Stellar ${networkName}`;
 
   return (
     <div className="min-h-screen bg-surface-page text-text-primary flex flex-col">
@@ -38,18 +33,38 @@ export default function SuccessScreen({
             ✓
           </div>
           <h2 className="text-xl font-bold mb-2">Job Created!</h2>
-          <p className="text-text-muted text-sm mb-6" data-testid="success-network-copy">
-            Your escrow job is live on {networkLabel}.
+          <p className="text-text-muted text-sm mb-6">
+            Your escrow job is live on Stellar {networkProseName(NETWORK_PASSPHRASE)}.
           </p>
           {escrowContractId && (
             <div className="mb-4 max-w-md mx-auto">
-              <TransactionHash
-                txHash={txHash}
-                passphrase={NETWORK_PASSPHRASE}
-                linkLabel="View transaction on Stellar Expert →"
-              />
+              <p className="text-xs text-text-muted mb-1">Escrow address</p>
+              <div className="flex items-center justify-center gap-2">
+                <span
+                  className="font-mono text-xs text-text-muted truncate"
+                  title={escrowContractId}
+                  data-testid="escrow-contract-id"
+                >
+                  {escrowContractId}
+                </span>
+                <CopyButton value={escrowContractId} label="Escrow address" />
+              </div>
             </div>
           )}
+          <div className="flex items-center justify-center gap-2 mb-4 max-w-md mx-auto">
+            <span className="font-mono text-xs text-text-muted truncate" title={txHash}>
+              {txHash}
+            </span>
+            <CopyButton value={txHash} label="Transaction hash" />
+          </div>
+          <a
+            href={explorerTxUrl(txHash, NETWORK_PASSPHRASE) || ""}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-accent-soft hover:text-accent-soft-hover underline text-sm transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft focus-visible:ring-offset-surface-page rounded-sm"
+          >
+            View transaction on Stellar Expert →
+          </a>
           <div className="mt-6">
             <button
               onClick={() => router.push(dashboardHref)}

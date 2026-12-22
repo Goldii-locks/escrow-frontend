@@ -6,6 +6,7 @@
  * the Next.js build pipeline).
  */
 import type { Metadata } from "next";
+import { parseSiteUrl } from "./site-url";
 
 /**
  * `metadataBase` resolves relative OG/Twitter image URLs to an absolute
@@ -14,8 +15,7 @@ import type { Metadata } from "next";
  * falls back to the production domain when the env var is absent.
  */
 export function buildSiteUrl(): URL {
-  const raw = process.env.NEXT_PUBLIC_SITE_URL;
-  return new URL(raw && raw.length > 0 ? raw : "https://milestonepay.app");
+  return parseSiteUrl(process.env.NEXT_PUBLIC_SITE_URL);
 }
 
 export function buildMetadata(): Metadata {

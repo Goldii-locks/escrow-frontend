@@ -5,13 +5,18 @@ import {
   computeLedgerOffsetMs,
   ledgerNowMs,
   fetchLatestLedgerCloseTimeSec,
+  syncLedgerOffset,
 } from "@/app/lib/ledgerTime";
 
 /** Stubs the JSON-RPC fetch with per-method result payloads. */
 function stubRpc(results: Record<string, unknown>): ReturnType<typeof vi.fn> {
-  const fetchMock = vi.fn(async (_url: string, init?: { body?: string }) => {
+  const fetchMock = vi.fn(async (_url: string, init?: { body?: string; signal?: AbortSignal }) => {
     const body = JSON.parse(String(init?.body ?? "{}")) as { method?: string; params?: unknown };
-    return { json: async () => ({ result: results[String(body.method)] ?? results["*"] }) };
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ result: results[String(body.method)] ?? results["*"] }),
+    };
   });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
@@ -68,5 +73,45 @@ describe("fetchLatestLedgerCloseTimeSec", () => {
   it("throws when no usable close time comes back", async () => {
     stubRpc({ getLatestLedger: { sequence: 7 }, getLedgers: { ledgers: [] } });
     await expect(fetchLatestLedgerCloseTimeSec()).rejects.toThrow("ledger close time unavailable");
+  });
+
+  it("rejects unsuccessful HTTP responses", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: false,
+        status: 503,
+        json: async () => ({ result: { closeTime: 1_700_000_000 } }),
+      }))
+    );
+    await expect(fetchLatestLedgerCloseTimeSec()).rejects.toThrow(
+      "ledger RPC request failed with status 503"
+    );
+  });
+
+  it("retries after a failed offset sync", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("network unavailable"))
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ result: { closeTime: 1_700_000_010 } }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await syncLedgerOffset();
+    expect(getLedgerOffsetMs()).toBe(0);
+
+    await syncLedgerOffset();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(getLedgerOffsetMs()).not.toBe(0);
+  });
+
+  it("attaches a timeout signal to each RPC fetch", async () => {
+    const fetchMock = stubRpc({ getLatestLedger: { closeTime: 1_700_000_000 } });
+    await fetchLatestLedgerCloseTimeSec();
+    expect(fetchMock.mock.calls[0][1]).toHaveProperty("signal");
   });
 });
