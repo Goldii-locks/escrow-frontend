@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useWallet } from "@/app/context/WalletContext";
+import { useToast } from "@/app/context/ToastContext";
 import Navbar from "@/app/components/Navbar";
 import MilestoneCard from "@/app/components/MilestoneCard";
 import CopyButton from "@/app/components/CopyButton";
@@ -63,7 +64,7 @@ import {
   type Job,
 } from "@/app/lib/api_schemas";
 import { normalizeJob, parsePageResponse } from "@/app/lib/job_list_response";
-import { reportApiResponse } from "@/app/lib/errorReporter";
+import { reportApiResponse, reportClientError } from "@/app/lib/errorReporter";
 import {
   formatLatestActivity,
   formatMilestoneProgress,
@@ -132,6 +133,7 @@ const roleFilterLabels: Array<{ id: RoleFilter; label: string }> = [
 
 export default function Dashboard() {
   const { address, signTransaction, connect, isConnecting, registerPendingAction } = useWallet();
+  const { showToast } = useToast();
   const [fetchLoading, setFetchLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -190,6 +192,30 @@ export default function Dashboard() {
   /** #820: evidence attach flow for a disputed milestone. */
   const [evidenceModalOpen, setEvidenceModalOpen] = useState(false);
   const [evidenceMilestoneIndex, setEvidenceMilestoneIndex] = useState<number | null>(null);
+
+  const storeOffChainAttachmentBestEffort = (
+    contractId: string,
+    milestoneIndex: number,
+    payload: DeliverablePayload,
+    kind: "deliverable" | "evidence"
+  ) => {
+    const reportFailure = () => {
+      reportClientError({
+        source: "api",
+        message: `Off-chain ${kind} storage failed for contract ${contractId}, milestone ${milestoneIndex}`,
+      });
+      showToast(
+        kind === "deliverable"
+          ? "Delivered on-chain, but the attachment could not be saved"
+          : "Submitted on-chain, but the attachment could not be saved",
+        "warning"
+      );
+    };
+
+    void storeDeliverable(contractId, milestoneIndex, payload).then((stored) => {
+      if (!stored) reportFailure();
+    }, reportFailure);
+  };
   /** #821: refund confirm flow. */
   const [refundConfirmOpen, setRefundConfirmOpen] = useState(false);
   const [refundAction, setRefundAction] = useState<{
@@ -1047,8 +1073,13 @@ export default function Dashboard() {
   const handleMarkDeliveredConfirm = async (hash: string, payload: DeliverablePayload) => {
     if (!address || deliverableMilestoneIndex === null || !expandedJobId) return;
 
-    // Store the content off-chain (best-effort; never blocks the on-chain call).
-    void storeDeliverable(expandedJobId, deliverableMilestoneIndex, payload);
+    // Store off-chain without delaying the on-chain transaction.
+    storeOffChainAttachmentBestEffort(
+      expandedJobId,
+      deliverableMilestoneIndex,
+      payload,
+      "deliverable"
+    );
 
     const args: { type: string; value: unknown }[] = [
       { type: "address", value: address },
@@ -1275,11 +1306,16 @@ export default function Dashboard() {
   ) => {
     if (!address || evidenceMilestoneIndex === null || !expandedJobId) return;
 
-    // Store the content off-chain (best-effort).
-    void storeDeliverable(expandedJobId, evidenceMilestoneIndex, {
-      hash,
-      ...payload,
-    });
+    // Store off-chain without delaying the on-chain transaction.
+    storeOffChainAttachmentBestEffort(
+      expandedJobId,
+      evidenceMilestoneIndex,
+      {
+        hash,
+        ...payload,
+      },
+      "evidence"
+    );
 
     await executeTx(
       actionKey(expandedJobId, "submit_evidence", evidenceMilestoneIndex),

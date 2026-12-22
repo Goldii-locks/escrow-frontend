@@ -93,8 +93,8 @@ export function validateTokenAddress(value: string): string {
 /** Error for the response deadline (whole days), or null when valid. */
 export function validateDeadline(value: string): string | null {
   if (value.trim() === "") return "Response deadline is required";
+  if (!/^\d+$/.test(value)) return "Must be a whole number of days";
   const num = Number(value);
-  if (!Number.isInteger(num)) return "Must be a whole number of days";
   if (num < MIN_DEADLINE_DAYS) return "Must be at least 1 day";
   if (num > MAX_DEADLINE_DAYS) return "Must be at most 365 days";
   return null;
