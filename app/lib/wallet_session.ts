@@ -245,14 +245,3 @@ export function checkFreighterAvailability(detector?: () => boolean): FreighterA
   }
 }
 
-/** True for the messages Freighter raises when the user rejects a request. */
-export function isFreighterUserRejected(err: unknown): boolean {
-  if (!(err instanceof Error)) return false;
-  const message = err.message.toLowerCase();
-  return (
-    message.includes("user rejected") ||
-    message.includes("user declined") ||
-    message.includes("request rejected") ||
-    message.includes("denied by the user")
-  );
-}

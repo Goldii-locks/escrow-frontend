@@ -47,7 +47,9 @@ import {
 
 export default function AdminPage() {
   const { address, signTransaction } = useWallet();
-  const { loading: adminCheckLoading, isAdminUser } = useIsAdmin(address);
+  const { status: adminStatus, retry: retryAdminCheck } = useIsAdmin(address);
+  const adminCheckLoading = adminStatus === "loading";
+  const isAdminUser = adminStatus === "admin";
   const [tokenAddress, setTokenAddress] = useState("");
   const [whitelist, setWhitelist] = useState<WhitelistEntry[]>([]);
   const [pendingAction, setPendingAction] = useState<WhitelistAction | null>(null);
@@ -251,7 +253,11 @@ export default function AdminPage() {
         </p>
         <AdminContractHeader />
 
-        <AdminAccessGate address={address} loading={adminCheckLoading} isAdmin={isAdminUser}>
+        <AdminAccessGate
+          address={address}
+          status={adminStatus}
+          onRetry={retryAdminCheck}
+        >
           <div className="space-y-8">
             <ContractPauseSwitch
               disabled={!address}

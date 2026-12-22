@@ -4,7 +4,6 @@ import {
   FREIGHTER_SETUP_INSTRUCTION,
   detectFreighterExtension,
   checkFreighterAvailability,
-  isFreighterUserRejected,
 } from "@/app/lib/wallet_session";
 
 vi.mock("@stellar/freighter-api", () => ({
@@ -68,18 +67,3 @@ describe("checkFreighterAvailability", () => {
   });
 });
 
-describe("isFreighterUserRejected", () => {
-  it("matches each rejection phrase", () => {
-    expect(isFreighterUserRejected(new Error("User rejected the request"))).toBe(true);
-    expect(isFreighterUserRejected(new Error("user DECLINED the signature"))).toBe(true);
-    expect(isFreighterUserRejected(new Error("Request rejected by wallet"))).toBe(true);
-    expect(isFreighterUserRejected(new Error("denied by the user"))).toBe(true);
-  });
-
-  it("does not match other errors or non-Error values", () => {
-    expect(isFreighterUserRejected(new Error("network timeout"))).toBe(false);
-    expect(isFreighterUserRejected("user rejected")).toBe(false);
-    expect(isFreighterUserRejected({ message: "user rejected" })).toBe(false);
-    expect(isFreighterUserRejected(null)).toBe(false);
-  });
-});

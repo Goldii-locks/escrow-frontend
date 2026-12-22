@@ -5,6 +5,7 @@ import {
   formatCreateEscrowError,
   formatTxError,
   isWalletAvailabilityError,
+  isWalletRejectedError,
   WalletRejectedError,
   WalletUnavailableError,
 } from "@/app/lib/errors";
@@ -24,6 +25,26 @@ describe("transaction signer wallet availability errors", () => {
 
     expect(isWalletAvailabilityError(error)).toBe(false);
     expect(formatTxError(error)).toBe("Wallet RPC request timed out");
+  });
+});
+
+describe("isWalletRejectedError", () => {
+  it.each([
+    "User rejected the request",
+    "user declined the signature",
+    "Request rejected by wallet",
+    "denied by the user",
+    "user cancelled",
+    "user canceled",
+  ])("recognizes wallet rejection message: %s", (message) => {
+    expect(isWalletRejectedError(new Error(message))).toBe(true);
+  });
+
+  it("does not classify unrelated errors or non-Error values as wallet rejection", () => {
+    expect(isWalletRejectedError(new Error("network timeout"))).toBe(false);
+    expect(isWalletRejectedError("user rejected")).toBe(false);
+    expect(isWalletRejectedError({ message: "user rejected" })).toBe(false);
+    expect(isWalletRejectedError(null)).toBe(false);
   });
 });
 

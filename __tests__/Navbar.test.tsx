@@ -31,7 +31,7 @@ vi.mock("@/app/context/ToastContext", () => ({
 }));
 
 vi.mock("@/app/hooks/useIsAdmin", () => ({
-  useIsAdmin: () => ({ isAdminUser: false }),
+  useIsAdmin: () => ({ status: "not-admin", retry: vi.fn() }),
 }));
 
 beforeEach(() => {
