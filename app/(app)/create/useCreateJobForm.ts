@@ -7,7 +7,8 @@ import { fetchAdminAddress } from "@/app/lib/admin";
 import { getDefaultArbiter } from "@/app/lib/default_arbiter";
 import { formatCreateEscrowError } from "@/app/lib/errors";
 import { isMilestoneCapReached } from "@/app/lib/milestone_limits";
-import { CONTRACT_ID, type TxPhase } from "@/app/lib/transactions";
+import { CONTRACT_ID, FACTORY_CONTRACT_ID, NETWORK_PASSPHRASE } from "@/app/lib/config";
+import type { TxPhase } from "@/app/lib/transactions";
 import {
   clearCreateJobDraft,
   CREATE_JOB_DRAFT_DEBOUNCE_MS,
@@ -16,7 +17,8 @@ import {
   loadCreateJobDraft,
   saveCreateJobDraft,
 } from "@/app/lib/create_job_draft";
-import { submitCreateJob } from "./submit";
+import { submitCreateJob, randomSaltHex } from "./submit";
+import { computeEscrowAddress } from "@/app/lib/escrow_address";
 import { useTokenCheck } from "./useTokenCheck";
 import {
   checkSubmission,
@@ -69,6 +71,7 @@ export function useCreateJobForm() {
   const [phase, setPhase] = useState<TxPhase>("idle");
   const [error, setError] = useState<string | null>(null);
   const [txHash, setTxHash] = useState<string | null>(null);
+  const [escrowContractId, setEscrowContractId] = useState<string | null>(null);
   // Required confirmation that the client has read the escrow rules before
   // the Create button is enabled (issue #669).
   const [agreed, setAgreed] = useState(false);
@@ -233,9 +236,11 @@ export function useCreateJobForm() {
     setLoading(true);
     setError(null);
     setTxHash(null);
+    setEscrowContractId(null);
     setPhase("building");
 
     try {
+      const salt = randomSaltHex();
       const hash = await submitCreateJob(
         {
           client: address,
@@ -245,10 +250,19 @@ export function useCreateJobForm() {
           autoReleaseDays,
           milestones: milestoneSummary.milestones,
         },
-        { signTransaction, onPhase: setPhase, setSimulationResult }
+        { signTransaction, onPhase: setPhase, setSimulationResult, salt }
       );
       setPhase("success");
       clearCreateJobDraft(address);
+      if (FACTORY_CONTRACT_ID) {
+        try {
+          setEscrowContractId(
+            computeEscrowAddress(FACTORY_CONTRACT_ID, address, salt, NETWORK_PASSPHRASE)
+          );
+        } catch {
+          setEscrowContractId(null);
+        }
+      }
       setTxHash(hash);
       showToast("Job created successfully!", "success");
     } catch (err: unknown) {
@@ -267,6 +281,7 @@ export function useCreateJobForm() {
     phase,
     error,
     txHash,
+    escrowContractId,
     draftRestored,
     discardDraft,
     details: {
