@@ -296,6 +296,48 @@ export const EscrowStateResponseSchema = z.object({
 export type EscrowStateResponse = z.infer<typeof EscrowStateResponseSchema>;
 
 // ---------------------------------------------------------------------------
+// Stats overview response (GET /api/stats/overview) — Issue #1114
+// ---------------------------------------------------------------------------
+
+/** One bar in the 30-day chart: a calendar date and the count for that day. */
+export const StatsDaySchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
+  count: z.number().int().nonnegative(),
+});
+
+export type StatsDay = z.infer<typeof StatsDaySchema>;
+
+/** One row of the screen-reader table: a recent job summary. */
+export const StatsTableRowSchema = z.object({
+  id: z.string().min(1),
+  createdAt: z.union([z.string(), z.number()]).nullish(),
+  status: z.string().optional(),
+  amount: z.string().optional(),
+  token: z.string().optional(),
+});
+
+export type StatsTableRow = z.infer<typeof StatsTableRowSchema>;
+
+/**
+ * Exact body of `GET /api/stats/overview`:
+ * `{ success: true, data: { totalJobs, activeJobs, completedJobs, failedJobs,
+ *   chart30d: StatsDay[], table: StatsTableRow[] } }`.
+ */
+export const StatsOverviewSchema = z.object({
+  success: z.literal(true),
+  data: z.object({
+    totalJobs: z.number().int().nonnegative(),
+    activeJobs: z.number().int().nonnegative(),
+    completedJobs: z.number().int().nonnegative(),
+    failedJobs: z.number().int().nonnegative(),
+    chart30d: z.array(StatsDaySchema),
+    table: z.array(StatsTableRowSchema),
+  }),
+});
+
+export type StatsOverview = z.infer<typeof StatsOverviewSchema>;
+
+// ---------------------------------------------------------------------------
 // Auto-release response
 // ---------------------------------------------------------------------------
 

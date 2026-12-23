@@ -14,7 +14,7 @@ import { useToast } from "@/app/context/ToastContext";
 import { formatTxError } from "@/app/lib/errors";
 import WhitelistConfirmModal from "@/app/components/WhitelistConfirmModal";
 import AdminContractHeader from "@/app/components/AdminContractHeader";
-import { fetchEscrowFunded } from "@/app/lib/admin";
+import { fetchEscrowFunded, fetchStatsOverview } from "@/app/lib/admin";
 import {
   containsCodeTags,
   downloadWhitelistCsv,
@@ -57,6 +57,16 @@ export default function AdminPage() {
   // the actions are disabled then. Moving to the factory's add_token /
   // remove_token is tracked in #572.
   const [escrowFunded, setEscrowFunded] = useState<boolean | null>(null);
+  const [stats, setStats] = useState<{
+    totalJobs: number;
+    activeJobs: number;
+    completedJobs: number;
+    failedJobs: number;
+    chart30d: { date: string; count: number }[];
+    table: { id: string; createdAt?: string | number; status?: string; amount?: string; token?: string }[];
+  } | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [statsError, setStatsError] = useState<string | null>(null);
   const { showToast } = useToast();
   const { getState, isPending, setPhase, setError, setTxHash } = useActionStates();
 
@@ -125,6 +135,23 @@ export default function AdminPage() {
     }
   }, [showToast]);
 
+  const fetchStats = useCallback(async () => {
+    setStatsLoading(true);
+    setStatsError(null);
+    try {
+      const data = await fetchStatsOverview();
+      if (data) {
+        setStats(data);
+      } else {
+        setStatsError("Could not load stats overview.");
+      }
+    } catch {
+      setStatsError("Could not connect to backend to load stats.");
+    } finally {
+      setStatsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
 
@@ -135,13 +162,14 @@ export default function AdminPage() {
         void fetchEscrowFunded(CONTRACT_ID).then((funded) => {
           if (active) setEscrowFunded(funded);
         });
+        void fetchStats();
       }
     });
 
     return () => {
       active = false;
     };
-  }, [address, isAdminUser, adminCheckLoading, fetchWhitelist]);
+  }, [address, isAdminUser, adminCheckLoading, fetchWhitelist, fetchStats]);
 
   const executeTx = async (
     actionKey: string,
@@ -268,6 +296,113 @@ export default function AdminPage() {
               Escrow status:{" "}
               {escrowFunded === null ? "Unknown" : escrowFunded ? "Funded" : "Not funded"}
             </p>
+
+            {/* Stats overview (Issue #1114) */}
+            <section
+              data-testid="admin-stats-overview"
+              className="border border-border-strong rounded-xl bg-surface-card p-6 space-y-6"
+            >
+              <h2 className="text-sm font-semibold text-text-primary">Platform overview</h2>
+
+              {statsLoading ? (
+                <AdminWhitelistSkeleton variant="list" />
+              ) : statsError ? (
+                <p role="alert" className="text-sm text-red-400">{statsError}</p>
+              ) : stats ? (
+                <>
+                  {/* Count cards */}
+                  <div
+                    data-testid="admin-stats-cards"
+                    className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
+                  >
+                    <StatCard label="Total jobs" value={stats.totalJobs} />
+                    <StatCard label="Active jobs" value={stats.activeJobs} />
+                    <StatCard label="Completed jobs" value={stats.completedJobs} />
+                    <StatCard label="Failed jobs" value={stats.failedJobs} />
+                  </div>
+
+                  {/* 30-day bar chart */}
+                  <div className="space-y-4">
+                    <h3 className="text-sm font-semibold text-text-primary">Activity (30 days)</h3>
+                    <div
+                      data-testid="admin-stats-chart"
+                      className="flex items-end gap-2 h-32 max-h-[200px]"
+                      role="img"
+                      aria-label="Job activity over the last 30 days"
+                    >
+                      {stats.chart30d.map((day) => {
+                        const max = Math.max(1, ...stats.chart30d.map((d) => d.count));
+                        const height = Math.max(8, Math.round((day.count / max) * 140));
+                        return (
+                          <div
+                            key={day.date}
+                            className="flex flex-col items-center gap-1"
+                            title={`${day.date}: ${day.count} jobs`}
+                          >
+                            <div
+                              className="w-6 bg-accent rounded-t"
+                              style={{ height: `${height}px` }}
+                              data-testid="admin-stats-bar"
+                            />
+                            <span className="text-[10px] text-text-muted leading-none">
+                              {day.date.slice(5)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Screen-reader table */}
+                  <div className="overflow-x-auto">
+                    <table
+                      data-testid="admin-stats-table"
+                      className="w-full text-sm border-collapse"
+                      role="table"
+                      aria-label="Recent escrow jobs"
+                    >
+                      <thead>
+                        <tr className="border-b border-border-subtle text-text-muted">
+                          <th scope="col" className="text-left p-3">
+                            Job ID
+                          </th>
+                          <th scope="col" className="text-left p-3">Created</th>
+                          <th scope="col" className="text-left p-3">Status</th>
+                          <th scope="col" className="text-left p-3">Amount</th>
+                          <th scope="col" className="text-left p-3">Token</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {stats.table.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="p-3 text-text-disabled">
+                              No recent jobs.
+                            </td>
+                          </tr>
+                        ) : (
+                          stats.table.map((row) => (
+                            <tr
+                              key={row.id}
+                              className="border-b border-border-subtle hover:bg-surface-raised"
+                            >
+                              <td className="p-3 font-mono">{row.id}</td>
+                              <td className="p-3">
+                                {typeof row.createdAt === "number"
+                                  ? new Date(row.createdAt).toLocaleDateString()
+                                  : row.createdAt ?? "—"}
+                              </td>
+                              <td className="p-3">{row.status ?? "—"}</td>
+                              <td className="p-3">{row.amount ?? "—"}</td>
+                              <td className="p-3">{row.token ?? "—"}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              ) : null}
+            </section>
             {whitelistLocked && (
               <p
                 data-testid="whitelist-locked-notice"
@@ -408,5 +543,17 @@ function Badge({ badge, testId }: { badge: StatusBadge; testId: string }) {
       <span aria-hidden="true">{badge.icon}</span>
       {badge.label}
     </span>
+  );
+}
+
+function StatCard({ label, value }: { label: string; value: number }) {
+  return (
+    <div
+      className="rounded-lg border border-border-subtle bg-surface-field p-4 text-center"
+      data-testid="admin-stat-card"
+    >
+      <dt className="text-xs text-text-muted">{label}</dt>
+      <dd className="mt-1 text-lg font-semibold text-text-primary">{value}</dd>
+    </div>
   );
 }

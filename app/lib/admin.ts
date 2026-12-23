@@ -1,5 +1,9 @@
 import { BACKEND_URL } from "@/app/lib/transactions";
-import { AdminResponseSchema, validateResponse } from "@/app/lib/api_schemas";
+import {
+  AdminResponseSchema,
+  StatsOverviewSchema,
+  validateResponse,
+} from "@/app/lib/api_schemas";
 
 /**
  * The contract's read-only view that includes the admin address. The
@@ -77,6 +81,25 @@ export async function fetchEscrowFunded(
     const body = await res.json();
     const funded = body?.success ? body.data?.funded : undefined;
     return typeof funded === "boolean" ? funded : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetch the admin stats overview from `GET /api/stats/overview`.
+ * Returns null when the request fails so the UI can fall back gracefully.
+ * Issue #1114.
+ */
+export async function fetchStatsOverview(
+  options?: { signal?: AbortSignal }
+): Promise<StatsOverview["data"] | null> {
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/stats/overview`, { signal: options?.signal });
+    if (!res.ok) return null;
+    const body = await res.json();
+    const validated = validateResponse(StatsOverviewSchema, body, "/api/stats/overview");
+    return validated.data;
   } catch {
     return null;
   }
