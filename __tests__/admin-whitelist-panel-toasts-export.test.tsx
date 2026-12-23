@@ -55,7 +55,7 @@ function renderAdmin(tokens: string[] = ["CTOKEN1", "CTOKEN2"]) {
     address: "GADMIN123",
     signTransaction: vi.fn(),
   });
-  mockIsAdmin.mockReturnValue({ loading: false, isAdminUser: true });
+  mockIsAdmin.mockReturnValue({ status: "admin", retry: vi.fn() });
   stubFetch(tokens);
   return render(<AdminPage />);
 }
@@ -183,7 +183,7 @@ describe("AdminPage whitelist panel", () => {
   it("toasts when the whitelist fails to load", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("x")));
     mockUseWallet.mockReturnValue({ address: "GADMIN123", signTransaction: vi.fn() });
-    mockIsAdmin.mockReturnValue({ loading: false, isAdminUser: true });
+    mockIsAdmin.mockReturnValue({ status: "admin", retry: vi.fn() });
     render(<AdminPage />);
     await waitFor(() =>
       expect(mockShowToast).toHaveBeenCalledWith(

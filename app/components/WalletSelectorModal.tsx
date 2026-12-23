@@ -5,7 +5,6 @@ import {
   checkFreighterAvailability,
   checkSimulationFeeWarning,
   FREIGHTER_INSTALL_URL,
-  isFreighterUserRejected,
   type WalletSimulationResult,
 } from "@/app/lib/wallet_session";
 import { isWalletRejectedError } from "@/app/lib/errors";
@@ -82,7 +81,7 @@ export function handleWalletError(err: unknown): {
   message: string;
   error: unknown;
 } {
-  if (isFreighterUserRejected(err) || isWalletRejectedError(err)) {
+  if (isWalletRejectedError(err)) {
     const originalMessage = err instanceof Error ? err.message : "user rejected transaction";
     console.warn("[wallet_selector_modal] signature rejected by user:", originalMessage);
     return {

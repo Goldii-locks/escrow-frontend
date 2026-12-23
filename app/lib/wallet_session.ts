@@ -245,11 +245,3 @@ export function checkFreighterAvailability(detector?: () => boolean): FreighterA
     };
   }
 }
-
-/**
- * True for the messages Freighter raises when the user rejects a request.
- * Delegates to {@link isWalletRejectedError} so both predicates stay in sync.
- */
-export function isFreighterUserRejected(err: unknown): boolean {
-  return isWalletRejectedError(err);
-}

@@ -5,7 +5,7 @@ import AdminPage from "@/app/(app)/admin/page";
 /**
  * End-to-end admin check (#599): unlike admin-page.test.tsx, useIsAdmin is
  * NOT mocked. Only the backend is, so this exercises the real
- * useIsAdmin → isAdmin → fetchAdminAddress → get_escrow_state path.
+ * useIsAdmin → fetchAdminAddress → get_escrow_state path.
  */
 
 const ADMIN = "G" + "A".repeat(55);

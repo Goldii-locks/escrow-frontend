@@ -12,7 +12,7 @@ import WalletBadge, { formatAddress } from "@/app/components/WalletBadge";
 export default function Navbar() {
   const { address, disconnect, isConnecting, networkMismatchMessage, selectedWalletId } =
     useWallet();
-  const { isAdminUser } = useIsAdmin(address);
+  const { status: adminStatus } = useIsAdmin(address);
 
   const focusRing =
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950 rounded";
@@ -75,7 +75,7 @@ export default function Navbar() {
               >
                 + New Job
               </Link>
-              {isAdminUser && (
+              {adminStatus === "admin" && (
                 <Link
                   href="/admin"
                   className={`text-sm text-text-secondary hover:text-text-primary transition ${focusRing}`}

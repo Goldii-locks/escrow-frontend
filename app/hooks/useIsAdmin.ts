@@ -1,40 +1,53 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { isAdmin } from "@/app/lib/admin";
+import { useCallback, useEffect, useState } from "react";
+import { fetchAdminAddress } from "@/app/lib/admin";
 import { CONTRACT_ID } from "@/app/lib/transactions";
+
+export type AdminStatus = "loading" | "admin" | "not-admin" | "error";
 
 /**
  * Hook to check if the current wallet address is the contract admin.
- * Returns loading state and admin status.
+ * The lookup result is scoped to the current address so a previous wallet's
+ * admin status is never exposed while a new address is being checked.
  */
 export function useIsAdmin(address: string | null) {
-  const [loading, setLoading] = useState(true);
-  const [isAdminUser, setIsAdminUser] = useState(false);
+  const [result, setResult] = useState<{ address: string | null; status: AdminStatus }>({
+    address: null,
+    status: "not-admin",
+  });
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
+    // With no address the derived status below is "not-admin"; with a new
+    // address it is "loading" until this lookup resolves, so no synchronous
+    // state write is needed here.
+    if (!address) return;
+
     const controller = new AbortController();
 
-    (async () => {
-      if (!address) {
-        setIsAdminUser(false);
-        setLoading(false);
-        return;
-      }
-
-      setLoading(true);
-      const adminStatus = await isAdmin(address, CONTRACT_ID, {
-        signal: controller.signal,
-      });
-
+    void fetchAdminAddress(CONTRACT_ID, {
+      signal: controller.signal,
+    }).then((adminAddress) => {
       if (!controller.signal.aborted) {
-        setIsAdminUser(adminStatus);
-        setLoading(false);
+        setResult({
+          address,
+          status:
+            adminAddress === null ? "error" : adminAddress === address ? "admin" : "not-admin",
+        });
       }
-    })();
+    });
 
     return () => controller.abort();
+  }, [address, retryCount]);
+
+  const retry = useCallback(() => {
+    if (!address) return;
+    setResult({ address, status: "loading" });
+    setRetryCount((count) => count + 1);
   }, [address]);
 
-  return { loading, isAdminUser };
+  const status = address ? (result.address === address ? result.status : "loading") : "not-admin";
+
+  return { status, retry };
 }
