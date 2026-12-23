@@ -165,7 +165,7 @@ beforeEach(() => {
     hideToast: vi.fn(),
   });
 
-  mockIsAdmin.mockReturnValue({ loading: false, isAdminUser: true });
+  mockIsAdmin.mockReturnValue({ status: "admin", retry: vi.fn() });
 });
 
 afterEach(() => {
@@ -262,13 +262,13 @@ describe("axe accessibility — admin page (/admin)", { concurrent: false }, () 
       address: null,
       signTransaction: vi.fn(),
     });
-    mockIsAdmin.mockReturnValue({ loading: false, isAdminUser: false });
+    mockIsAdmin.mockReturnValue({ status: "not-admin", retry: vi.fn() });
 
     await renderAndAxe(<AdminPage />);
   });
 
   it("has no axe violations for non-admin users", async () => {
-    mockIsAdmin.mockReturnValue({ loading: false, isAdminUser: false });
+    mockIsAdmin.mockReturnValue({ status: "not-admin", retry: vi.fn() });
 
     await renderAndAxe(<AdminPage />);
   });

@@ -1,13 +1,14 @@
 import type { ReactNode } from "react";
+import type { AdminStatus } from "@/app/hooks/useIsAdmin";
 import AdminWhitelistSkeleton from "./AdminWhitelistSkeleton";
 
 export interface AdminAccessGateProps {
   /** Connected wallet address, if any. */
   address: string | null | undefined;
-  /** True while the admin check is still running. */
-  loading: boolean;
-  /** Whether the connected wallet is the contract admin. */
-  isAdmin: boolean;
+  /** Current result of the contract admin lookup. */
+  status: AdminStatus;
+  /** Retry a failed admin lookup. */
+  onRetry: () => void;
   /** Protected content; never rendered for unauthorized wallets. */
   children: ReactNode;
 }
@@ -15,12 +16,12 @@ export interface AdminAccessGateProps {
 /**
  * Role-check wrapper for the admin whitelist panel. Children render only for
  * a connected admin wallet; every other state shows a prompt, skeleton or
- * the "Access Denied" fallback warning instead.
+ * an appropriate access-check message.
  */
 export default function AdminAccessGate({
   address,
-  loading,
-  isAdmin,
+  status,
+  onRetry,
   children,
 }: AdminAccessGateProps) {
   if (!address) {
@@ -29,11 +30,33 @@ export default function AdminAccessGate({
     );
   }
 
-  if (loading) {
+  if (status === "loading") {
     return <AdminWhitelistSkeleton label="Verifying admin access" rows={2} />;
   }
 
-  if (!isAdmin) {
+  if (status === "error") {
+    return (
+      <div
+        role="alert"
+        data-testid="admin-access-error"
+        className="border border-amber-800 bg-amber-950/30 rounded-xl p-8 text-center space-y-3"
+      >
+        <h2 className="text-lg font-semibold text-amber-300">Unable to verify admin access</h2>
+        <p className="text-sm text-gray-400">
+          The contract admin lookup failed. Check your connection and try again.
+        </p>
+        <button
+          type="button"
+          onClick={onRetry}
+          className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  if (status === "not-admin") {
     return (
       <div
         role="alert"

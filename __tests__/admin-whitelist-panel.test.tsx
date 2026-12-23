@@ -19,7 +19,7 @@ vi.mock("@/app/context/WalletContext", () => ({
   useWallet: () => ({ address: "GADMIN123", signTransaction: vi.fn() }),
 }));
 vi.mock("@/app/hooks/useIsAdmin", () => ({
-  useIsAdmin: () => ({ loading: false, isAdminUser: true }),
+  useIsAdmin: () => ({ status: "admin", retry: vi.fn() }),
 }));
 vi.mock("@/app/lib/transactions", async (importActual) => ({
   ...(await importActual<typeof import("@/app/lib/transactions")>()),

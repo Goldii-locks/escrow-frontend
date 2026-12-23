@@ -5,6 +5,7 @@ import AdminPage from "@/app/(app)/admin/page";
 
 const mockUseWallet = vi.fn();
 const mockIsAdmin = vi.fn();
+const mockRetryAdminCheck = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -46,7 +47,7 @@ describe("AdminPage", () => {
       address: null,
       signTransaction: vi.fn(),
     });
-    mockIsAdmin.mockReturnValue({ loading: false, isAdminUser: false });
+    mockIsAdmin.mockReturnValue({ status: "not-admin" });
 
     render(<AdminPage />);
 
@@ -58,7 +59,7 @@ describe("AdminPage", () => {
       address: "GCLIENT123",
       signTransaction: vi.fn(),
     });
-    mockIsAdmin.mockReturnValue({ loading: true, isAdminUser: false });
+    mockIsAdmin.mockReturnValue({ status: "loading" });
 
     render(<AdminPage />);
 
@@ -70,7 +71,7 @@ describe("AdminPage", () => {
       address: "GCLIENT123",
       signTransaction: vi.fn(),
     });
-    mockIsAdmin.mockReturnValue({ loading: false, isAdminUser: false });
+    mockIsAdmin.mockReturnValue({ status: "not-admin" });
 
     render(<AdminPage />);
 
@@ -79,12 +80,28 @@ describe("AdminPage", () => {
     expect(screen.getByText(/this page is restricted to the contract admin/i)).toBeInTheDocument();
   });
 
+  it("shows a retryable error when the admin lookup fails", () => {
+    mockUseWallet.mockReturnValue({
+      address: "GCLIENT123",
+      signTransaction: vi.fn(),
+    });
+    mockIsAdmin.mockReturnValue({ status: "error", retry: mockRetryAdminCheck });
+
+    render(<AdminPage />);
+
+    expect(screen.getByTestId("admin-access-error")).toBeInTheDocument();
+    expect(screen.getByText(/unable to verify admin access/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    expect(mockRetryAdminCheck).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId("admin-access-denied")).not.toBeInTheDocument();
+  });
+
   it("renders admin form and whitelist for admin users", async () => {
     mockUseWallet.mockReturnValue({
       address: "GADMIN123",
       signTransaction: vi.fn(),
     });
-    mockIsAdmin.mockReturnValue({ loading: false, isAdminUser: true });
+    mockIsAdmin.mockReturnValue({ status: "admin" });
     stubFetch({ success: true, data: ["CTOKEN1", "CTOKEN2"] });
 
     render(<AdminPage />);
@@ -101,7 +118,7 @@ describe("AdminPage", () => {
       address: "GADMIN123",
       signTransaction: vi.fn(),
     });
-    mockIsAdmin.mockReturnValue({ loading: false, isAdminUser: true });
+    mockIsAdmin.mockReturnValue({ status: "admin" });
     stubFetch({ success: true, data: [] });
 
     render(<AdminPage />);
@@ -116,7 +133,7 @@ describe("AdminPage", () => {
       address: "GADMIN123",
       signTransaction: vi.fn(),
     });
-    mockIsAdmin.mockReturnValue({ loading: false, isAdminUser: true });
+    mockIsAdmin.mockReturnValue({ status: "admin" });
     stubFetch({ error: "Backend error" }, false);
 
     render(<AdminPage />);
@@ -133,7 +150,7 @@ describe("AdminPage", () => {
       address: "GADMIN123",
       signTransaction: vi.fn(),
     });
-    mockIsAdmin.mockReturnValue({ loading: false, isAdminUser: true });
+    mockIsAdmin.mockReturnValue({ status: "admin" });
     stubFetch({ success: true, data: [] });
 
     render(<AdminPage />);
@@ -149,7 +166,7 @@ describe("AdminPage", () => {
       address: "GADMIN123",
       signTransaction: vi.fn(),
     });
-    mockIsAdmin.mockReturnValue({ loading: false, isAdminUser: true });
+    mockIsAdmin.mockReturnValue({ status: "admin" });
     stubFetch({ success: true, data: ["CTOKEN1", "CTOKEN2"] });
 
     render(<AdminPage />);
@@ -163,7 +180,7 @@ describe("AdminPage", () => {
   describe("access gate (Issue #430)", () => {
     it("never renders the whitelist form or fetches for unauthorized wallets", () => {
       mockUseWallet.mockReturnValue({ address: "GCLIENT123", signTransaction: vi.fn() });
-      mockIsAdmin.mockReturnValue({ loading: false, isAdminUser: false });
+      mockIsAdmin.mockReturnValue({ status: "not-admin" });
       stubFetch({ success: true, data: ["CTOKEN1"] });
 
       render(<AdminPage />);
@@ -178,7 +195,7 @@ describe("AdminPage", () => {
   describe("loading skeletons (Issue #431)", () => {
     it("shows the panel skeleton while admin access is verified", () => {
       mockUseWallet.mockReturnValue({ address: "GADMIN123", signTransaction: vi.fn() });
-      mockIsAdmin.mockReturnValue({ loading: true, isAdminUser: false });
+      mockIsAdmin.mockReturnValue({ status: "loading" });
 
       render(<AdminPage />);
 
@@ -190,7 +207,7 @@ describe("AdminPage", () => {
 
     it("shows row placeholders while the whitelist loads, then swaps in tokens", async () => {
       mockUseWallet.mockReturnValue({ address: "GADMIN123", signTransaction: vi.fn() });
-      mockIsAdmin.mockReturnValue({ loading: false, isAdminUser: true });
+      mockIsAdmin.mockReturnValue({ status: "admin" });
       stubFetch({ success: true, data: ["CTOKEN1"] });
 
       render(<AdminPage />);
@@ -219,7 +236,7 @@ describe("AdminPage", () => {
         address: "GADMIN123",
         signTransaction: vi.fn(),
       });
-      mockIsAdmin.mockReturnValue({ loading: false, isAdminUser: true });
+      mockIsAdmin.mockReturnValue({ status: "admin" });
     });
 
     it("disables add and remove with an explanation when the escrow is funded", async () => {
