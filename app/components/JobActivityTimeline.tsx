@@ -110,6 +110,7 @@ export default function JobActivityTimeline({
   refreshKey?: string | number | null;
 }) {
   const [displayPage, setDisplayPage] = useState(1);
+  const [eventTypeFilter, setEventTypeFilter] = useState<string>("all");
   const [total, setTotal] = useState<number | null>(null);
   const [events, setEvents] = useState<HistoryEvent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -121,12 +122,26 @@ export default function JobActivityTimeline({
 
   const totalPages = total == null ? 1 : pageCount(total);
 
+  /**
+   * Switches the event-type filter: resets to page 1 and clears the legacy
+   * paging guesses, since `total` (and therefore page count) is specific to
+   * the filtered set and the old guess no longer applies (#1010).
+   */
+  function handleFilterChange(type: string) {
+    setEventTypeFilter(type);
+    setDisplayPage(1);
+    descSupportedRef.current = null;
+    totalRef.current = null;
+  }
+
   useEffect(() => {
     const controller = new AbortController();
 
     const load = async (backendPage: number): Promise<HistoryResponse> => {
+      const typeParam =
+        eventTypeFilter === "all" ? "" : `&event_type=${encodeURIComponent(eventTypeFilter)}`;
       const res = await fetch(
-        `${BACKEND_URL}/api/jobs/${encodeURIComponent(contractId)}/history?page=${backendPage}&limit=${PAGE_SIZE}&order=desc`,
+        `${BACKEND_URL}/api/jobs/${encodeURIComponent(contractId)}/history?page=${backendPage}&limit=${PAGE_SIZE}&order=desc${typeParam}`,
         { signal: controller.signal }
       );
       reportApiResponse(res, "/api/jobs/:contractId/history");
@@ -182,7 +197,7 @@ export default function JobActivityTimeline({
     })();
 
     return () => controller.abort();
-  }, [contractId, displayPage, refreshKey]);
+  }, [contractId, displayPage, refreshKey, eventTypeFilter]);
 
   return (
     <section
@@ -190,7 +205,25 @@ export default function JobActivityTimeline({
       aria-label="Activity"
       data-testid="job-activity-timeline"
     >
-      <h3 className="text-sm font-semibold text-gray-300">Activity</h3>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-gray-300">Activity</h3>
+        <label className="text-xs text-gray-400">
+          <span className="sr-only">Filter by event type</span>
+          <select
+            value={eventTypeFilter}
+            onChange={(e) => handleFilterChange(e.target.value)}
+            className="bg-gray-900 border border-gray-700 rounded px-1.5 py-0.5 text-xs text-gray-300"
+            aria-label="Filter by event type"
+          >
+            <option value="all">All activity</option>
+            {Object.entries(EVENT_LABELS).map(([type, label]) => (
+              <option key={type} value={type}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
 
       {loading ? (
         <p className="text-xs text-gray-400" role="status">

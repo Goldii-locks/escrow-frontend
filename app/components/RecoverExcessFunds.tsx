@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ActionState } from "@/app/hooks/useActionStates";
 import ButtonSpinner from "@/app/components/ButtonSpinner";
 import TxStatusBanner from "@/app/components/TxStatusBanner";
@@ -69,6 +69,63 @@ export default function RecoverExcessFunds({
   /** The token whose sweep is waiting for confirmation. */
   const [confirming, setConfirming] = useState<"job" | "other" | null>(null);
 
+  /**
+   * Tracks the most-recently-typed value in the "other token" input so
+   * handleCheckOther can bail out if the input changed while it was awaiting.
+   */
+  const latestOtherInputRef = useRef("");
+  /**
+   * Monotonically-increasing counter; incremented on every new check AND on
+   * every input edit.  handleCheckOther captures the value at the start and
+   * discards any state write if a later id has been issued.
+   */
+  const checkIdRef = useRef(0);
+
+  // ── Focus management (#1047) ──────────────────────────────────────────────
+  //
+  // confirmGroupRefs: refs to the confirmation <div role="group"> for each row.
+  // recoverButtonRefs: refs to the "Recover excess funds" button for each row.
+  //
+  // On confirming null→kind: focus the confirm group so screen readers announce
+  // its label and keyboard users land inside it without accidentally activating
+  // the Confirm button.
+  //
+  // On confirming kind→null: focus the recover button of that row, but only if
+  // it is still in the document. It will be gone after a successful sweep (the
+  // row disappears once the balance re-check shows nothing left); in that case
+  // we leave focus wherever the browser puts it.
+  //
+  // prevConfirmingRef lets useLayoutEffect detect the transition direction
+  // without adding confirming to any dependency array twice.
+  const confirmGroupRefs = useRef<Partial<Record<"job" | "other", HTMLDivElement>>>({});
+  const recoverButtonRefs = useRef<Partial<Record<"job" | "other", HTMLButtonElement>>>({});
+  const prevConfirmingRef = useRef<"job" | "other" | null>(null);
+  const isInitialMountRef = useRef(true);
+
+  useLayoutEffect(() => {
+    // Skip the very first render — we never steal focus on mount.
+    if (isInitialMountRef.current) {
+      isInitialMountRef.current = false;
+      prevConfirmingRef.current = confirming;
+      return;
+    }
+
+    const prev = prevConfirmingRef.current;
+    prevConfirmingRef.current = confirming;
+
+    if (confirming !== null && prev === null) {
+      // null → kind: confirmation opened; move focus into the group.
+      confirmGroupRefs.current[confirming]?.focus();
+    } else if (confirming === null && prev !== null) {
+      // kind → null: confirmation closed; return focus to the recover button
+      // only if it is still mounted (it disappears on a successful sweep).
+      const btn = recoverButtonRefs.current[prev];
+      if (btn && document.contains(btn)) {
+        btn.focus();
+      }
+    }
+  }, [confirming]);
+
   const checkJobToken = useCallback(async () => {
     if (!jobToken) return;
     setJobCheck({ status: "checking" });
@@ -92,19 +149,36 @@ export default function RecoverExcessFunds({
     if (error) return;
 
     const address = otherInput.trim();
+    // Bump the counter so this request owns the current id.
+    const checkId = ++checkIdRef.current;
+
+    /** Returns true if this request is still the current one and the input
+     *  still holds the address we were asked to check. */
+    const isCurrent = () =>
+      checkIdRef.current === checkId && latestOtherInputRef.current.trim() === address;
+
     setConfirming(null);
     setOtherCheck({ status: "checking" });
-    const [preview, token] = await Promise.all([
-      previewSweepExcess(contractId, clientAddress, address),
-      validateTokenContract(address),
-    ]);
-    setOtherTarget({
-      address,
-      symbol: token.valid && token.symbol ? token.symbol : "units",
-      // Unknown decimals → show raw base units rather than guess a scale.
-      decimals: token.valid && typeof token.decimals === "number" ? token.decimals : 0,
-    });
-    setOtherCheck(preview);
+    try {
+      const [preview, token] = await Promise.all([
+        previewSweepExcess(contractId, clientAddress, address),
+        validateTokenContract(address),
+      ]);
+      if (!isCurrent()) return;
+      setOtherTarget({
+        address,
+        symbol: token.valid && token.symbol ? token.symbol : "units",
+        // Unknown decimals → show raw base units rather than guess a scale.
+        decimals: token.valid && typeof token.decimals === "number" ? token.decimals : 0,
+      });
+      setOtherCheck(preview);
+    } catch {
+      if (!isCurrent()) return;
+      setOtherCheck({
+        status: "error",
+        message: "We couldn't check this token. Please try again.",
+      });
+    }
   }
 
   async function handleConfirm(kind: "job" | "other") {
@@ -135,10 +209,19 @@ export default function RecoverExcessFunds({
     if (confirming === kind) {
       return (
         <div
+          // tabIndex={-1} lets us programmatically focus the group so the
+          // screen reader announces its aria-label ("Confirm recovery") when
+          // the confirmation opens. outline-none suppresses the browser's
+          // default focus ring on a non-interactive container; interactive
+          // children inside keep their own focus-visible rings.
+          tabIndex={-1}
+          ref={(el) => {
+            if (el) confirmGroupRefs.current[kind] = el;
+          }}
           data-testid={`sweep-confirm-${kind}`}
           role="group"
           aria-label="Confirm recovery"
-          className="flex flex-col gap-2 rounded-lg border border-border-subtle bg-surface-field p-3 text-xs"
+          className="flex flex-col gap-2 rounded-lg border border-border-subtle bg-surface-field p-3 text-xs outline-none"
         >
           <p className="text-text-secondary">
             Recover <span className="font-mono text-text-primary">{amountText}</span> to your
@@ -175,6 +258,9 @@ export default function RecoverExcessFunds({
         </p>
         <button
           type="button"
+          ref={(el) => {
+            if (el) recoverButtonRefs.current[kind] = el;
+          }}
           data-testid={`sweep-button-${kind}`}
           onClick={() => setConfirming(kind)}
           disabled={pending}
@@ -235,6 +321,8 @@ export default function RecoverExcessFunds({
               value={otherInput}
               onChange={(e) => {
                 setOtherInput(e.target.value);
+                latestOtherInputRef.current = e.target.value;
+                checkIdRef.current++;
                 setOtherInputError(null);
                 setOtherCheck({ status: "idle" });
                 setConfirming(null);

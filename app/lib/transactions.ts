@@ -30,6 +30,41 @@ export type ContractArg = { type: string; value: unknown };
 export type TxPhase =
   "idle" | "building" | "signing" | "submitting" | "confirming" | "success" | "error";
 
+/**
+ * Thrown when a submitted transaction is not confirmed in time. Carries the
+ * transaction hash so the UI can show it and the user can look it up on an
+ * explorer instead of retrying blindly (#1036).
+ */
+export class TransactionConfirmationTimeoutError extends Error {
+  readonly txHash: string;
+
+  constructor(txHash: string) {
+    super(
+      "We could not confirm your transaction in time. It may still succeed; check the explorer before retrying."
+    );
+    this.name = "TransactionConfirmationTimeoutError";
+    this.txHash = txHash;
+  }
+}
+
+/**
+ * Thrown when the network rejects a submitted transaction. Carries the
+ * transaction hash and, when decodable, the ledger result code (#1036).
+ */
+export class TransactionRejectedError extends Error {
+  readonly txHash: string;
+
+  constructor(txHash: string, resultCode?: string | null) {
+    super(
+      resultCode
+        ? `Your transaction was rejected by the network (${resultCode}).`
+        : "Your transaction was rejected by the network."
+    );
+    this.name = "TransactionRejectedError";
+    this.txHash = txHash;
+  }
+}
+
 /** How long {@link waitForTransactionConfirmation} polls before giving up (#570). */
 const CONFIRMATION_POLL_TIMEOUT_MS = 30_000;
 const CONFIRMATION_POLL_INTERVAL_MS = 1_500;
@@ -274,6 +309,11 @@ const SUBMIT_FAILURE_STATUSES = new Set(["ERROR", "TRY_AGAIN_LATER"]);
  * queued the transaction (`PENDING`); it can still fail once applied, e.g. on
  * a resource fee shortfall, an auth failure, or a contract error (#570). This
  * is the step that turns that queued status into a real outcome.
+ *
+ * Transient RPC errors (network hiccups, 5xx responses, rate-limits) are
+ * treated as "not yet known" and the loop keeps polling until the deadline
+ * rather than surfacing the raw transport error (#1035). Only a definitive
+ * FAILED status or a passed deadline are hard failures.
  */
 async function waitForTransactionConfirmation(
   txHash: string,
@@ -287,7 +327,31 @@ async function waitForTransactionConfirmation(
   const deadline = Date.now() + timeoutMs;
 
   while (true) {
-    const response = await server.getTransaction(txHash);
+    // Give each individual RPC call its own hard timeout so a stalled TCP
+    // connection does not burn the entire confirmation window (#1035).
+    const callTimeout = createRequestTimeout(Math.min(10_000, timeoutMs));
+    let response: Awaited<ReturnType<typeof server.getTransaction>>;
+    try {
+      response = await Promise.race([
+        server.getTransaction(txHash),
+        new Promise<never>((_, reject) =>
+          callTimeout.signal.addEventListener("abort", () =>
+            reject(new Error("getTransaction call timed out"))
+          )
+        ),
+      ]);
+    } catch {
+      // Transport error or per-call timeout: treat as NOT_FOUND and keep
+      // polling if we still have time (#1035).
+      callTimeout.clear();
+      if (Date.now() >= deadline) {
+        throw new TransactionConfirmationTimeoutError(txHash);
+      }
+      await new Promise((resolve) => setTimeout(resolve, CONFIRMATION_POLL_INTERVAL_MS));
+      continue;
+    } finally {
+      callTimeout.clear();
+    }
 
     if (response.status === Api.GetTransactionStatus.SUCCESS) {
       return;
@@ -295,18 +359,12 @@ async function waitForTransactionConfirmation(
 
     if (response.status === Api.GetTransactionStatus.FAILED) {
       const code = extractFailedResultCode(response);
-      throw new Error(
-        code
-          ? `Your transaction was rejected by the network (${code}).`
-          : "Your transaction was rejected by the network."
-      );
+      throw new TransactionRejectedError(txHash, code);
     }
 
     // Still NOT_FOUND (not yet ingested) — keep polling until the deadline.
     if (Date.now() >= deadline) {
-      throw new Error(
-        "We could not confirm your transaction in time. It may still succeed; check the explorer before retrying."
-      );
+      throw new TransactionConfirmationTimeoutError(txHash);
     }
 
     await new Promise((resolve) => setTimeout(resolve, CONFIRMATION_POLL_INTERVAL_MS));
@@ -579,6 +637,9 @@ export async function runContractAction(
     return txHash;
   } catch (err) {
     handlers.setPhase(key, "error");
+    if (err instanceof Error && "txHash" in err && typeof err.txHash === "string") {
+      handlers.setTxHash(key, err.txHash);
+    }
     handlers.setError(key, formatTxError(err));
     return null;
   }

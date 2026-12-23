@@ -1,6 +1,19 @@
 import { reportClientError } from "@/app/lib/errorReporter";
 
 /**
+ * Highest code in the escrow contract's `Error` enum this frontend knows
+ * about (`escrow-contract/contracts/milestone-escrow/src/lib.rs`). That enum
+ * isn't vendored or published as generated bindings into this repo, so there
+ * is no automatic way to read it from here — this is a manually maintained
+ * upper bound. `__tests__/error-tables-sync.test.ts` (#1041) checks that
+ * {@link ERROR_MESSAGES} has exactly one non-placeholder message per code
+ * from 1 to this number, so bumping this constant without adding the new
+ * code's message fails CI, and a stale leftover code above this number also
+ * fails. See CONTRIBUTING.md "Error code source of truth".
+ */
+export const MAX_ESCROW_ERROR_CODE = 57;
+
+/**
  * User-facing messages for the escrow contract's `Error` enum
  * (`escrow-contract/contracts/milestone-escrow/src/lib.rs`), keyed by code.
  * Keep in step with the enum: the backend reports a revert as
@@ -44,24 +57,26 @@ export const ERROR_MESSAGES: Record<number, string> = {
   35: "The fee is higher than the contract allows.",
   36: "The amount is too large to process.",
   37: "The escrow balance is too low for this action.",
-  38: "The contract rejected this transaction (error code 38). Check the job state and try again.",
+  38: "The dispute timeout is out of range. Choose a timeout within the allowed limits and try again.",
   39: "The dispute's escalation timeout hasn't been reached yet. Wait until the timeout passes before escalating.",
   40: "This funding method isn't valid for this job's funding mode. Per-milestone jobs must be funded one milestone at a time.",
   41: "This milestone has already reached its maximum number of revision requests.",
   42: "There's nothing to recover: this escrow holds no tokens beyond what it still owes.",
   43: "Both parties must accept this job before it can be delivered or disputed.",
-  44: "The contract rejected this transaction (error code 44). Check the job state and try again.",
+  44: "The parties must be different addresses: the admin, client, freelancer and arbiter can't overlap. Check the addresses and try again.",
   45: "This job already has the maximum number of milestones allowed.",
   46: "This dispute has reached its maximum number of evidence entries.",
-  47: "The contract rejected this transaction (error code 47). Check the job state and try again.",
-  48: "The contract rejected this transaction (error code 48). Check the job state and try again.",
-  49: "The contract rejected this transaction (error code 49). Check the job state and try again.",
-  50: "The contract rejected this transaction (error code 50). Check the job state and try again.",
+  47: "The auto-release duration is invalid. Choose a non-zero duration within the allowed limit and try again.",
+  48: "The token whitelist is already full. Remove a token before adding another one.",
+  49: "At least one token must stay on the whitelist. Add another token before removing this one.",
+  50: "Too many parties were given for this action. Reduce the number of parties and try again.",
   51: "This escrow was upgraded and needs to be migrated before it can be modified further. Run the migration before trying again.",
-  52: "The contract rejected this transaction (error code 52). Check the job state and try again.",
-  53: "The contract rejected this transaction (error code 53). Check the job state and try again.",
-  54: "The contract rejected this transaction (error code 54). Check the job state and try again.",
+  52: "This escrow has already been migrated. No migration is needed.",
+  53: "A multisig signer change is already pending. Execute or cancel it before proposing another one.",
+  54: "There is no pending multisig signer change. Propose one before trying to execute or cancel it.",
   55: "The arbiter can't be replaced while a dispute is in progress on this escrow.",
+  56: "The review window for this milestone has closed: its auto-release deadline has already passed. The freelancer can claim the auto-release instead.",
+  57: "That milestone deadline isn't in the future. Pick a future date and try again.",
 };
 
 export class WalletRejectedError extends Error {
@@ -82,11 +97,6 @@ export class TxRequestTimeoutError extends Error {
     super(message);
     this.name = "TxRequestTimeoutError";
   }
-}
-
-/** Returns true when `err` is a {@link TxRequestTimeoutError}. */
-export function isTxRequestTimeoutError(err: unknown): err is TxRequestTimeoutError {
-  return err instanceof TxRequestTimeoutError;
 }
 
 /**
@@ -232,6 +242,13 @@ export function parseContractErrorCode(message: string): number | null {
 }
 
 /**
+ * Highest code in the escrow-factory's `Error` enum this frontend knows
+ * about. Same caveat as {@link MAX_ESCROW_ERROR_CODE}: manually maintained,
+ * no vendored source to read it from automatically.
+ */
+export const MAX_FACTORY_ERROR_CODE = 5;
+
+/**
  * Messages for the escrow-factory `Error` codes `create_escrow` can return
  * (`escrow-contract/contracts/escrow-factory/src/lib.rs`). They overlap the
  * escrow's codes, so the create flow checks these first; any other code comes
@@ -330,7 +347,9 @@ export function formatTxError(err: unknown, walletId?: string): string {
     }
 
     reportClientError({ source: "tx", message: err.message || err.name });
-    return err.message || "Something went wrong. Please try again.";
+    const txHash = "txHash" in err ? (err as { txHash?: unknown }).txHash : undefined;
+    const baseMessage = err.message || "Something went wrong. Please try again.";
+    return typeof txHash === "string" && txHash ? `${baseMessage} (tx: ${txHash})` : baseMessage;
   }
 
   reportClientError({ source: "tx", message: String(err) });

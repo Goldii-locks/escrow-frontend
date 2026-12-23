@@ -164,6 +164,9 @@ export default function NotificationBell({
           <div className="px-4 py-3 border-b border-gray-800 flex items-center justify-between bg-gray-950/60">
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-semibold text-white">Notifications</h3>
+              <a href="/settings" className="text-xs text-indigo-400 hover:text-indigo-300 ml-2">
+                Settings
+              </a>
               {resolvedUnreadCount > 0 && (
                 <span className="text-xs bg-indigo-950 text-indigo-300 font-mono px-2 py-0.5 rounded-full border border-indigo-800">
                   {resolvedUnreadCount} new
@@ -218,7 +221,16 @@ export default function NotificationBell({
                   key={item.id}
                   data-testid={`notification-item-${item.id}`}
                   data-read={item.read}
+                  role={onNotificationClick ? "button" : undefined}
+                  tabIndex={onNotificationClick ? 0 : undefined}
                   onClick={() => onNotificationClick?.(item)}
+                  onKeyDown={(e) => {
+                    if (!onNotificationClick) return;
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onNotificationClick(item);
+                    }
+                  }}
                   className={`px-4 py-3 hover:bg-gray-800/50 transition cursor-pointer flex items-start justify-between gap-3 ${
                     !item.read ? "bg-indigo-950/20" : ""
                   }`}

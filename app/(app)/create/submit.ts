@@ -99,18 +99,21 @@ export function submitCreateJob(
     signTransaction,
     onPhase,
     setSimulationResult,
+    salt,
   }: {
     signTransaction: (xdr: string) => Promise<string>;
     onPhase: (phase: TxPhase) => void;
     /** Receives the build-tx simulation so the fee warning can show (#631). */
     setSimulationResult?: (result: WalletSimulationResult | null) => void;
+    /** Optional salt; defaults to a fresh random salt. */
+    salt?: string;
   }
 ): Promise<string> {
   if (!FACTORY_CONTRACT_ID) return Promise.reject(new Error(FACTORY_NOT_CONFIGURED));
   return submitContractTransaction({
     contractId: FACTORY_CONTRACT_ID,
     method: "create_escrow",
-    args: buildCreateEscrowArgs(params, randomSaltHex()),
+    args: buildCreateEscrowArgs(params, salt ?? randomSaltHex()),
     sourceAddress: params.client,
     signTransaction,
     onPhase,

@@ -114,3 +114,26 @@ if (!backendUrlCheck.ok) {
 
 /** Backend origin every `/api/...` request is issued against. */
 export const BACKEND_URL = resolveBackendUrl(rawBackendUrl);
+
+// =============================================================================
+// Public site URL validation (#1020)
+// =============================================================================
+
+/**
+ * Validates `NEXT_PUBLIC_SITE_URL`. Empty/undefined is allowed (the default
+ * production origin is used). Non-empty values must be absolute URLs.
+ */
+export function validateSiteUrl(url?: string): { ok: boolean; reason?: string } {
+  if (url === undefined || url === "") {
+    return { ok: true };
+  }
+  try {
+    new URL(url);
+    return { ok: true };
+  } catch {
+    return {
+      ok: false,
+      reason: `NEXT_PUBLIC_SITE_URL must be a valid absolute URL (e.g. "https://example.com"). Received a non-URL value (${typeof url}).`,
+    };
+  }
+}

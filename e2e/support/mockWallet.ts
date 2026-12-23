@@ -71,7 +71,7 @@ export async function mockWallet(page: Page, options: MockWalletOptions = {}): P
           JSON.stringify({ version: 1, address, network: networkPassphrase, connectedAt: now })
         );
         // stellar-wallets-kit restores its selected module from these keys.
-        localStorage.setItem("@StellarWalletsKit/selectedModuleId", "freighter");
+        localStorage.setItem("@StellarWalletsKit/selectedModuleId", "varial");
         localStorage.setItem("@StellarWalletsKit/activeAddress", address);
       }
       // freighter-api treats a truthy `window.freighter` as "extension installed".

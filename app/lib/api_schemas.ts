@@ -15,6 +15,11 @@
 
 import { z } from "zod";
 
+// zod probes `Function("")` to decide whether it may JIT-compile parsers. The
+// production CSP has no 'unsafe-eval', so that probe is blocked and reported to
+// /api/csp-report on every page that validates a response. Skip it.
+z.config({ jitless: true });
+
 // ---------------------------------------------------------------------------
 // Custom error type
 // ---------------------------------------------------------------------------
@@ -187,6 +192,8 @@ export const JobListResponseSchema = z.discriminatedUnion("success", [
       total: z.number(),
       page: z.number(),
       limit: z.number(),
+      // Present when the backend pages with cursors (#1125).
+      nextCursor: z.string().nullable().optional(),
     }),
   }),
   z.object({
@@ -253,7 +260,7 @@ export const AdminResponseSchema = z.object({
       .object({
         admin: z.string().regex(/^G[A-Z2-7]{55}$/, "admin must be a Stellar account (G...)"),
       })
-      .passthrough(),
+      .loose(),
   }),
 });
 
@@ -288,7 +295,7 @@ export const EscrowStateResponseSchema = z.object({
           tokenDecimals: z.number().finite().optional(),
           milestones: z.array(MilestoneSchema).optional(),
         })
-        .passthrough(),
+        .loose(),
     }),
   }),
 });

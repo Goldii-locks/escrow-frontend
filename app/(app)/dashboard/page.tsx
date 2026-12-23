@@ -2,22 +2,34 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useWallet } from "@/app/context/WalletContext";
+import { useToast } from "@/app/context/ToastContext";
 import Navbar from "@/app/components/Navbar";
 import MilestoneCard from "@/app/components/MilestoneCard";
 import CopyButton from "@/app/components/CopyButton";
+import ShareJobButton from "@/app/components/ShareJobButton";
+import EmailNotificationsForm from "@/app/components/EmailNotificationsForm";
 import LoadingSkeleton from "@/app/components/LoadingSkeleton";
 import EmptyStateCard from "@/app/components/EmptyStateCard";
 import JobActivityTimeline from "@/app/components/JobActivityTimeline";
 import NeedsActionPanel from "@/app/components/NeedsActionPanel";
-import DisputeRaiseModal from "@/app/components/DisputeRaiseModal";
-import BatchApproveModal from "@/app/components/BatchApproveModal";
+const DisputeRaiseModal = dynamic(() => import("@/app/components/DisputeRaiseModal"), {
+  ssr: false,
+});
+const BatchApproveModal = dynamic(() => import("@/app/components/BatchApproveModal"), {
+  ssr: false,
+});
 import RecoverExcessFunds from "@/app/components/RecoverExcessFunds";
 import { ArbiterPanelPlaceholder } from "@/app/components/ArbiterActionPanel";
 import { getArbiterJobEmptyState } from "@/app/lib/arbiter_action_panel";
 import { useActionStates } from "@/app/hooks/useActionStates";
 import { BACKEND_URL, runContractAction, submitContractTransaction } from "@/app/lib/transactions";
-import { fetchJobStateFromContract, isIndexerStale } from "@/app/lib/contract_job_state";
+import {
+  fetchCurrentLedger,
+  fetchJobStateFromContract,
+  isIndexerStale,
+} from "@/app/lib/contract_job_state";
 import JobAcceptancePanel from "@/app/components/JobAcceptancePanel";
 import {
   acceptanceBlockedMessage,
@@ -32,10 +44,19 @@ import {
 } from "@/app/lib/batchAutoRelease";
 import EscrowLockBanner from "@/app/components/EscrowLockBanner";
 import { getEscrowLockState } from "@/app/lib/escrow_lock_state";
-import DeliverableAttachModal from "@/app/components/DeliverableAttachModal";
-import AddEvidenceModal from "@/app/components/AddEvidenceModal";
+const DeliverableAttachModal = dynamic(() => import("@/app/components/DeliverableAttachModal"), {
+  ssr: false,
+});
+const AddEvidenceModal = dynamic(() => import("@/app/components/AddEvidenceModal"), { ssr: false });
 import RefundPanel from "@/app/components/RefundPanel";
-import RefundConfirmModal from "@/app/components/RefundConfirmModal";
+import CancelEscrowPanel from "@/app/components/CancelEscrowPanel";
+import ExtendMilestoneDeadlinePanel from "@/app/components/ExtendMilestoneDeadlinePanel";
+const RefundConfirmModal = dynamic(() => import("@/app/components/RefundConfirmModal"), {
+  ssr: false,
+});
+import ReplaceArbiterPanel from "@/app/components/ReplaceArbiterPanel";
+import RotateFreelancerPanel from "@/app/components/RotateFreelancerPanel";
+import WithdrawToPanel from "@/app/components/WithdrawToPanel";
 import {
   JobListResponseSchema,
   JobDetailResponseSchema,
@@ -43,7 +64,7 @@ import {
   type Job,
 } from "@/app/lib/api_schemas";
 import { normalizeJob, parsePageResponse } from "@/app/lib/job_list_response";
-import { reportApiResponse } from "@/app/lib/errorReporter";
+import { reportApiResponse, reportClientError } from "@/app/lib/errorReporter";
 import {
   formatLatestActivity,
   formatMilestoneProgress,
@@ -54,7 +75,7 @@ import {
   setJobLabel,
   shortAddress,
 } from "@/app/lib/job_list_summary";
-import { hashDisputeReason } from "@/app/lib/dispute_reason";
+import { hashDisputeReason, hashResolutionDecision } from "@/app/lib/dispute_reason";
 import DisputeReasonBackupPanel from "@/app/components/DisputeReasonBackupPanel";
 import { canFund } from "@/app/lib/milestone_actions";
 import { storeDeliverable, type DeliverablePayload } from "@/app/lib/deliverable_store";
@@ -69,6 +90,7 @@ import {
   validateBatchSelection,
 } from "@/app/lib/batch_approval";
 import { buildSweepExcessArgs } from "@/app/lib/sweep_excess";
+import { getSafeStorage } from "@/app/lib/safe_storage";
 
 /** Parsed job-list page returned by fetchJobs / fetchJobsData. */
 type JobsPage = ReturnType<typeof parsePageResponse>;
@@ -111,6 +133,7 @@ const roleFilterLabels: Array<{ id: RoleFilter; label: string }> = [
 
 export default function Dashboard() {
   const { address, signTransaction, connect, isConnecting, registerPendingAction } = useWallet();
+  const { showToast } = useToast();
   const [fetchLoading, setFetchLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -128,11 +151,32 @@ export default function Dashboard() {
    */
   const [jobAcceptance, setJobAcceptance] = useState<Record<string, JobAcceptance | null>>({});
   const [page, setPage] = useState(1);
-  const [limit] = useState(5);
+  const [limit, setLimit] = useState(() => {
+    const stored = getSafeStorage().getItem("dashboard_page_size");
+    const parsed = stored ? Number(stored) : NaN;
+    return [5, 10, 25, 50].includes(parsed) ? parsed : 5;
+  });
   const [total, setTotal] = useState(0);
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
+  const [stateFilter, setStateFilter] = useState<"all" | "open" | "closed">("all");
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  /** Opaque cursor stack for cursor-based paging (#1125). cursors[i] is the
+   * cursor param used to fetch page i+1. cursors[0] is null (first page). */
+  const [cursorStack, setCursorStack] = useState<Array<string | null>>([null]);
+  const [cursorIndex, setCursorIndex] = useState(0);
+  /** nextCursor from the last response (null = no more pages). */
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  /** Whether the backend returned nextCursor, meaning cursor paging is active. */
+  const [cursorMode, setCursorMode] = useState(false);
+  // Mirrors of the cursor state so fetchJobsData can read the latest values
+  // without refetching every time paging bookkeeping changes.
+  const cursorModeRef = useRef(false);
+  const cursorStackRef = useRef<Array<string | null>>([null]);
+  useEffect(() => {
+    cursorModeRef.current = cursorMode;
+    cursorStackRef.current = cursorStack;
+  }, [cursorMode, cursorStack]);
   const [disputeModalOpen, setDisputeModalOpen] = useState(false);
   const [disputeMilestoneIndex, setDisputeMilestoneIndex] = useState<number | null>(null);
   // #804: the contract only ever sees the reason's hash. This is the one
@@ -148,6 +192,30 @@ export default function Dashboard() {
   /** #820: evidence attach flow for a disputed milestone. */
   const [evidenceModalOpen, setEvidenceModalOpen] = useState(false);
   const [evidenceMilestoneIndex, setEvidenceMilestoneIndex] = useState<number | null>(null);
+
+  const storeOffChainAttachmentBestEffort = (
+    contractId: string,
+    milestoneIndex: number,
+    payload: DeliverablePayload,
+    kind: "deliverable" | "evidence"
+  ) => {
+    const reportFailure = () => {
+      reportClientError({
+        source: "api",
+        message: `Off-chain ${kind} storage failed for contract ${contractId}, milestone ${milestoneIndex}`,
+      });
+      showToast(
+        kind === "deliverable"
+          ? "Delivered on-chain, but the attachment could not be saved"
+          : "Submitted on-chain, but the attachment could not be saved",
+        "warning"
+      );
+    };
+
+    void storeDeliverable(contractId, milestoneIndex, payload).then((stored) => {
+      if (!stored) reportFailure();
+    }, reportFailure);
+  };
   /** #821: refund confirm flow. */
   const [refundConfirmOpen, setRefundConfirmOpen] = useState(false);
   const [refundAction, setRefundAction] = useState<{
@@ -207,7 +275,9 @@ export default function Dashboard() {
   const pollBackoffRef = useRef(1);
   // ─────────────────────────────────────────────────────────────────────────
 
-  const totalPages = Math.max(1, Math.ceil((total || jobs.length || 1) / limit));
+  const totalPages = cursorMode
+    ? Math.max(1, cursorStack.length)
+    : Math.max(1, Math.ceil((total || jobs.length || 1) / limit));
 
   /**
    * Client-side search filter (#684). Filters the loaded jobs by substring
@@ -238,131 +308,171 @@ export default function Dashboard() {
    * callers (including startUpdatingPoll) can inspect the result without
    * depending on React state settling.
    */
-  const fetchJobsData = useCallback(async (): Promise<JobsPage | null> => {
-    if (!address) return null;
+  /**
+   * `keepOnError` is set by background polls: a failed refresh then keeps the
+   * last good jobs on screen and only raises the error banner (#1038).
+   */
+  const fetchJobsData = useCallback(
+    async (keepOnError = false): Promise<JobsPage | null> => {
+      if (!address) return null;
 
-    // Abort any in-flight request and issue a fresh one.
-    jobsAbortRef.current?.abort();
-    const controller = new AbortController();
-    jobsAbortRef.current = controller;
+      // Abort any in-flight request and issue a fresh one.
+      jobsAbortRef.current?.abort();
+      const controller = new AbortController();
+      jobsAbortRef.current = controller;
 
-    // Capture the sequence number for this request.
-    jobsRequestIdRef.current += 1;
-    const requestId = jobsRequestIdRef.current;
+      // Capture the sequence number for this request.
+      jobsRequestIdRef.current += 1;
+      const requestId = jobsRequestIdRef.current;
 
-    try {
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: String(limit),
-      });
+      try {
+        const params = new URLSearchParams();
 
-      if (roleFilter !== "all") {
-        params.set("role", roleFilter);
-      }
+        if (cursorModeRef.current) {
+          // Cursor-based paging: send the cursor for the current page (null = first page).
+          const cursor = cursorStackRef.current[cursorIndex];
+          if (cursor) params.set("cursor", cursor);
+          // Backend search (q) instead of client-side filtering.
+          const q = searchQuery.trim();
+          if (q) params.set("q", q);
+          if (roleFilter !== "all") params.set("role", roleFilter);
+          if (stateFilter !== "all") params.set("state", stateFilter);
+          params.set("limit", String(limit));
+        } else {
+          // Numbered pages with local search (legacy backend without nextCursor).
+          params.set("page", String(page));
+          params.set("limit", String(limit));
+          if (roleFilter !== "all") params.set("role", roleFilter);
+          if (stateFilter !== "all") params.set("state", stateFilter);
+        }
 
-      // Search is now handled client-side (#684): the backend ignored the
-      // contractId param and only exact 56-char contract IDs could match.
-      // We filter the loaded jobs by substring instead.
+        const res = await fetch(
+          `${BACKEND_URL}/api/jobs/by-wallet/${encodeURIComponent(address)}?${params.toString()}`,
+          { signal: controller.signal }
+        );
 
-      const res = await fetch(
-        `${BACKEND_URL}/api/jobs/by-wallet/${encodeURIComponent(address)}?${params.toString()}`,
-        { signal: controller.signal }
-      );
+        // Drop stale responses (a newer request already completed).
+        if (requestId !== jobsRequestIdRef.current) return null;
 
-      // Drop stale responses (a newer request already completed).
-      if (requestId !== jobsRequestIdRef.current) return null;
+        reportApiResponse(res, "/api/jobs/by-wallet/:address");
+        if (res.status === 429) {
+          setError("You're doing that too fast. Please wait a moment and try again.");
+          if (!keepOnError) setJobs([]);
+          return null;
+        }
+        const rawData: unknown = await res.json();
 
-      reportApiResponse(res, "/api/jobs/by-wallet/:address");
-      if (res.status === 429) {
-        setError("You're doing that too fast. Please wait a moment and try again.");
-        setJobs([]);
+        // Drop stale responses again after the body read.
+        if (requestId !== jobsRequestIdRef.current) return null;
+
+        const endpoint = `/api/jobs/by-wallet/${address}`;
+        const data = validateResponse(JobListResponseSchema, rawData, endpoint);
+
+        if (data.success === false) {
+          setError(data.error || "Failed to fetch jobs");
+          if (!keepOnError) {
+            setJobs([]);
+            setTotal(0);
+            setExpandedJobId(null);
+          }
+          return null;
+        }
+
+        // Clear error only on a successful fetch so the Retry button stays
+        // visible (and disabled) while the request is in flight (#682).
+        setError(null);
+        const parsed = parsePageResponse(data);
+
+        // Detect cursor mode: backend returns nextCursor → cursor paging active.
+        // Stay in cursor mode on the last page (no nextCursor); only fall back to
+        // numbered pages when the first page comes back without one.
+        if (parsed.nextCursor !== null) setCursorMode(true);
+        else if (cursorIndex === 0) setCursorMode(false);
+        setNextCursor(parsed.nextCursor ?? null);
+
+        // ── Identical-data backoff (#581) ──────────────────────────────────
+        // Fingerprint: total count + first job id + last job id (cheap proxy
+        // for "the list changed"). Reset backoff on any change.
+        const fingerprint = `${parsed.total}:${parsed.jobs[0]?.id ?? ""}:${parsed.jobs[parsed.jobs.length - 1]?.id ?? ""}`;
+        const history = jobsResponseHistory.current;
+        history.push(fingerprint);
+        if (history.length > 3) history.shift();
+
+        const allIdentical = history.length === 3 && history.every((h) => h === history[0]);
+        if (allIdentical) {
+          // Widen the effective interval (capped at 4× = 120 s).
+          pollBackoffRef.current = Math.min(pollBackoffRef.current + 1, 4);
+        } else {
+          pollBackoffRef.current = 1;
+        }
+        // ──────────────────────────────────────────────────────────────────
+
+        setJobs(parsed.jobs);
+
+        if (cursorModeRef.current || parsed.nextCursor !== null) {
+          // Extend the cursor stack when we reach the end of the stack with a
+          // new nextCursor. cursorIndex is only moved by handleNewer/handleOlder.
+          if (parsed.nextCursor && cursorIndex === cursorStackRef.current.length - 1) {
+            setCursorStack((prev) => [...prev, parsed.nextCursor]);
+          } else if (!parsed.nextCursor && cursorIndex === cursorStackRef.current.length - 1) {
+            // Last page: no new cursor to push.
+          }
+        } else {
+          setPage(parsed.page || page);
+        }
+        setTotal(parsed.total);
+
+        setExpandedJobId((previous) => {
+          if (!parsed.jobs.length) return null;
+          if (previous && parsed.jobs.some((job) => job.id === previous)) {
+            return previous;
+          }
+          // Keep a job opened from "Needs your action" open across polls.
+          if (previous && previous === pinnedJobIdRef.current) return previous;
+          return parsed.jobs[0].id;
+        });
+
+        return parsed;
+      } catch (err: unknown) {
+        // Ignore aborted-request errors — they're intentional.
+        if (err instanceof Error && err.name === "AbortError") return null;
+        setError(err instanceof Error ? err.message : "Failed to connect to backend");
+        if (!keepOnError) {
+          setJobs([]);
+          setTotal(0);
+          setExpandedJobId(null);
+        }
         return null;
       }
-      const rawData: unknown = await res.json();
+    },
+    [address, page, limit, roleFilter, stateFilter, searchQuery, cursorIndex]
+  );
 
-      // Drop stale responses again after the body read.
-      if (requestId !== jobsRequestIdRef.current) return null;
-
-      const endpoint = `/api/jobs/by-wallet/${address}`;
-      const data = validateResponse(JobListResponseSchema, rawData, endpoint);
-
-      if (data.success === false) {
-        setError(data.error || "Failed to fetch jobs");
+  /** fetchJobs wraps fetchJobsData (#826) and also returns the parsed page. */
+  const fetchJobs = useCallback(
+    async (background = false): Promise<JobsPage | null> => {
+      if (!address) {
+        setFetchLoading(false);
         setJobs([]);
-        setTotal(0);
         setExpandedJobId(null);
         return null;
       }
 
-      // Clear error only on a successful fetch so the Retry button stays
-      // visible (and disabled) while the request is in flight (#682).
-      setError(null);
-      const parsed = parsePageResponse(data);
-
-      // ── Identical-data backoff (#581) ──────────────────────────────────
-      // Fingerprint: total count + first job id + last job id (cheap proxy
-      // for "the list changed"). Reset backoff on any change.
-      const fingerprint = `${parsed.total}:${parsed.jobs[0]?.id ?? ""}:${parsed.jobs[parsed.jobs.length - 1]?.id ?? ""}`;
-      const history = jobsResponseHistory.current;
-      history.push(fingerprint);
-      if (history.length > 3) history.shift();
-
-      const allIdentical = history.length === 3 && history.every((h) => h === history[0]);
-      if (allIdentical) {
-        // Widen the effective interval (capped at 4× = 120 s).
-        pollBackoffRef.current = Math.min(pollBackoffRef.current + 1, 4);
-      } else {
-        pollBackoffRef.current = 1;
-      }
-      // ──────────────────────────────────────────────────────────────────
-
-      setJobs(parsed.jobs);
-      setPage(parsed.page || page);
-      setTotal(parsed.total);
-
-      setExpandedJobId((previous) => {
-        if (!parsed.jobs.length) return null;
-        if (previous && parsed.jobs.some((job) => job.id === previous)) {
-          return previous;
+      // Background polls refresh in place: no skeleton flash (#1038).
+      if (!background) setFetchLoading(true);
+      // fetchJobsData assigns this request the next sequence number.
+      const expectedRequestId = jobsRequestIdRef.current + 1;
+      try {
+        return await fetchJobsData(background);
+      } finally {
+        // Only clear the loading flag if this response is still current.
+        if (expectedRequestId === jobsRequestIdRef.current) {
+          setFetchLoading(false);
         }
-        // Keep a job opened from "Needs your action" open across polls.
-        if (previous && previous === pinnedJobIdRef.current) return previous;
-        return parsed.jobs[0].id;
-      });
-
-      return parsed;
-    } catch (err: unknown) {
-      // Ignore aborted-request errors — they're intentional.
-      if (err instanceof Error && err.name === "AbortError") return null;
-      setError(err instanceof Error ? err.message : "Failed to connect to backend");
-      setJobs([]);
-      setTotal(0);
-      setExpandedJobId(null);
-      return null;
-    }
-  }, [address, page, limit, roleFilter]);
-
-  /** fetchJobs wraps fetchJobsData (#826) and also returns the parsed page. */
-  const fetchJobs = useCallback(async (): Promise<JobsPage | null> => {
-    if (!address) {
-      setFetchLoading(false);
-      setJobs([]);
-      setExpandedJobId(null);
-      return null;
-    }
-
-    setFetchLoading(true);
-    // fetchJobsData assigns this request the next sequence number.
-    const expectedRequestId = jobsRequestIdRef.current + 1;
-    try {
-      return await fetchJobsData();
-    } finally {
-      // Only clear the loading flag if this response is still current.
-      if (expectedRequestId === jobsRequestIdRef.current) {
-        setFetchLoading(false);
       }
-    }
-  }, [address, fetchJobsData]);
+    },
+    [address, fetchJobsData]
+  );
 
   const fetchJobDetails = useCallback(
     async (jobId: string, force = false) => {
@@ -408,12 +518,12 @@ export default function Dashboard() {
           candidate = normalizeJob(payload.data);
 
           // If the indexer ledger is stale, prefer fresh contract state (#895).
-          if (candidate && isIndexerStale(candidate.latestLedger, undefined)) {
-            // latestLedger alone is enough signal when no currentLedger is
-            // available; treat values older than STALE_LEDGER_THRESHOLD as
-            // stale relative to the tip.  When the backend sends a
-            // currentLedger field in the future it can be threaded through here.
-            candidate = null;
+          // Fetch the RPC tip so we can make a real comparison (#1034).
+          if (candidate) {
+            const currentLedger = await fetchCurrentLedger({ signal: controller.signal });
+            if (isIndexerStale(candidate.latestLedger, currentLedger)) {
+              candidate = null;
+            }
           }
         }
 
@@ -558,6 +668,30 @@ export default function Dashboard() {
   }, [fetchJobs]);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    const jobId = new URLSearchParams(window.location.search).get("job");
+    if (!jobId) return;
+    pinnedJobIdRef.current = jobId;
+    void Promise.resolve().then(() => {
+      setExpandedJobId(jobId);
+      setFocusTarget({ jobId, milestoneIndex: null, nonce: Date.now() });
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!expandedJobId) return;
+    if (pinnedJobIdRef.current !== expandedJobId) return;
+    const detail = jobDetails[expandedJobId];
+    if (!detail) return;
+    const onPage = jobs.some((j) => j.id === expandedJobId);
+    if (!onPage) {
+      void Promise.resolve().then(() =>
+        setPinnedJob((prev) => (prev?.id === expandedJobId ? prev : detail))
+      );
+    }
+  }, [expandedJobId, jobDetails, jobs]);
+
+  useEffect(() => {
     let active = true;
 
     Promise.resolve().then(() => {
@@ -611,7 +745,7 @@ export default function Dashboard() {
     const BASE_INTERVAL_MS = 30_000;
 
     const tick = () => {
-      void fetchJobs();
+      void fetchJobs(true);
       if (expandedJobId) {
         void fetchJobDetails(expandedJobId, true);
       }
@@ -898,6 +1032,39 @@ export default function Dashboard() {
     ]);
   };
 
+  // Issue #1059: either party can agree to (or withdraw from) a mutual
+  // cancellation. The backend doesn't allow these methods yet (#1154); the
+  // build-tx call below simply surfaces that rejection through the normal
+  // error path until it does.
+  const handleCancelEscrow = async () => {
+    if (!address || !expandedJobId) return null;
+    return executeTx(actionKey(expandedJobId, "cancel_escrow"), "cancel_escrow", [
+      { type: "address", value: address },
+    ]);
+  };
+
+  const handleRevokeCancelApproval = async () => {
+    if (!address || !expandedJobId) return null;
+    return executeTx(actionKey(expandedJobId, "revoke_cancel_approval"), "revoke_cancel_approval", [
+      { type: "address", value: address },
+    ]);
+  };
+
+  // Issue #1060: only the client can extend a milestone's auto-release
+  // deadline. Same not-yet-allowed caveat as #1059 above (backend #1154).
+  const handleExtendMilestoneDeadline = async (milestoneIndex: number, extraSeconds: number) => {
+    if (!address || !expandedJobId) return null;
+    return executeTx(
+      actionKey(expandedJobId, "extend_milestone_deadline", milestoneIndex),
+      "extend_milestone_deadline",
+      [
+        { type: "address", value: address },
+        { type: "u32", value: milestoneIndex.toString() },
+        { type: "u32", value: extraSeconds.toString() },
+      ]
+    );
+  };
+
   const handleMarkDelivered = (i: number) => {
     setDeliverableMilestoneIndex(i);
     setDeliverableModalOpen(true);
@@ -906,8 +1073,13 @@ export default function Dashboard() {
   const handleMarkDeliveredConfirm = async (hash: string, payload: DeliverablePayload) => {
     if (!address || deliverableMilestoneIndex === null || !expandedJobId) return;
 
-    // Store the content off-chain (best-effort; never blocks the on-chain call).
-    void storeDeliverable(expandedJobId, deliverableMilestoneIndex, payload);
+    // Store off-chain without delaying the on-chain transaction.
+    storeOffChainAttachmentBestEffort(
+      expandedJobId,
+      deliverableMilestoneIndex,
+      payload,
+      "deliverable"
+    );
 
     const args: { type: string; value: unknown }[] = [
       { type: "address", value: address },
@@ -1022,6 +1194,46 @@ export default function Dashboard() {
     return executeTx(`sweep-${token}`, "sweep_excess", buildSweepExcessArgs(address, token));
   };
 
+  // #1061: replace_arbiter is not yet in the backend's build-tx allow-list
+  // (#1154), so this will fail with a ValidationError until that lands.
+  const handleReplaceArbiter = async (newArbiter: string) => {
+    if (!expandedJobId) return null;
+
+    return executeTx(actionKey(expandedJobId, "replace-arbiter"), "replace_arbiter", [
+      { type: "address", value: newArbiter },
+    ]);
+  };
+
+  // #1062: rotate_freelancer is not yet in the backend's build-tx allow-list
+  // (#1154), so this will fail with a ValidationError until that lands.
+  const handleRotateFreelancer = async (newFreelancer: string) => {
+    if (!expandedJobId) return null;
+
+    return executeTx(actionKey(expandedJobId, "rotate-freelancer"), "rotate_freelancer", [
+      { type: "address", value: newFreelancer },
+    ]);
+  };
+
+  // #1063: withdraw/withdraw_to are not yet in the backend's build-tx
+  // allow-list (#1154), so these will fail with a ValidationError until that
+  // lands.
+  const handleWithdraw = async () => {
+    if (!address || !expandedJobId) return null;
+
+    return executeTx(actionKey(expandedJobId, "withdraw"), "withdraw", [
+      { type: "address", value: address },
+    ]);
+  };
+
+  const handleWithdrawTo = async (recipient: string) => {
+    if (!address || !expandedJobId) return null;
+
+    return executeTx(actionKey(expandedJobId, "withdraw"), "withdraw_to", [
+      { type: "address", value: address },
+      { type: "address", value: recipient },
+    ]);
+  };
+
   const handleDispute = (i: number) => {
     // Issue #828: clear any error left by a previous failed attempt so a
     // re-opened modal doesn't show a stale failure before submitting.
@@ -1066,10 +1278,13 @@ export default function Dashboard() {
   const handleResolveDispute = async (index: number, releaseToFreelancer: boolean) => {
     if (!address || !expandedJobId) return;
 
+    // #1095: the contract requires a 32-byte decision_hash commitment.
+    const decisionHash = await hashResolutionDecision(expandedJobId, index, releaseToFreelancer);
     await executeTx(actionKey(expandedJobId, "resolve", index), "resolve_dispute", [
       { type: "address", value: address },
       { type: "u32", value: index.toString() },
       { type: "bool", value: releaseToFreelancer },
+      { type: "bytes", value: decisionHash },
     ]);
   };
 
@@ -1091,11 +1306,16 @@ export default function Dashboard() {
   ) => {
     if (!address || evidenceMilestoneIndex === null || !expandedJobId) return;
 
-    // Store the content off-chain (best-effort).
-    void storeDeliverable(expandedJobId, evidenceMilestoneIndex, {
-      hash,
-      ...payload,
-    });
+    // Store off-chain without delaying the on-chain transaction.
+    storeOffChainAttachmentBestEffort(
+      expandedJobId,
+      evidenceMilestoneIndex,
+      {
+        hash,
+        ...payload,
+      },
+      "evidence"
+    );
 
     await executeTx(
       actionKey(expandedJobId, "submit_evidence", evidenceMilestoneIndex),
@@ -1170,6 +1390,48 @@ export default function Dashboard() {
     event.preventDefault();
     setPage(1);
     setSearchQuery(searchInput.trim());
+    // Reset cursor when the query changes (#1125).
+    if (cursorMode) {
+      setCursorStack([null]);
+      setCursorIndex(0);
+      setNextCursor(null);
+    }
+  };
+
+  const handleStateFilter = (next: "all" | "open" | "closed") => {
+    setStateFilter(next);
+    setPage(1);
+    // Reset cursor when the state filter changes (#1125).
+    if (cursorMode) {
+      setCursorStack([null]);
+      setCursorIndex(0);
+      setNextCursor(null);
+    }
+  };
+
+  const handlePageSize = (value: string) => {
+    const parsed = Number(value);
+    if ([5, 10, 25, 50].includes(parsed)) {
+      setLimit(parsed);
+      getSafeStorage().setItem("dashboard_page_size", String(parsed));
+      setPage(1);
+      // Reset cursor when page size changes (#1125).
+      if (cursorMode) {
+        setCursorStack([null]);
+        setCursorIndex(0);
+        setNextCursor(null);
+      }
+    }
+  };
+
+  const handleNewer = () => {
+    if (!nextCursor) return;
+    setCursorIndex((prev) => prev + 1);
+  };
+
+  const handleOlder = () => {
+    if (cursorIndex <= 0) return;
+    setCursorIndex((prev) => prev - 1);
   };
 
   return (
@@ -1257,6 +1519,12 @@ export default function Dashboard() {
                     onClick={() => {
                       setRoleFilter(role.id);
                       setPage(1);
+                      // Reset cursor when the role filter changes (#1125).
+                      if (cursorMode) {
+                        setCursorStack([null]);
+                        setCursorIndex(0);
+                        setNextCursor(null);
+                      }
                     }}
                     aria-pressed={active}
                     aria-label={`Filter jobs: ${role.label}`}
@@ -1272,9 +1540,71 @@ export default function Dashboard() {
               })}
             </div>
 
+            <div
+              className="flex flex-wrap gap-2 sm:gap-3"
+              role="group"
+              aria-label="Filter jobs by state"
+            >
+              {[
+                { id: "all", label: "All" },
+                { id: "open", label: "Open" },
+                { id: "closed", label: "Closed" },
+              ].map((state) => {
+                const active = stateFilter === state.id;
+                return (
+                  <button
+                    key={state.id}
+                    type="button"
+                    onClick={() => handleStateFilter(state.id as "all" | "open" | "closed")}
+                    aria-pressed={active}
+                    aria-label={`Filter jobs: ${state.label} state`}
+                    className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page ${
+                      active
+                        ? "bg-accent border-accent-soft text-text-primary focus-visible:ring-accent-soft"
+                        : "bg-surface-card border-border-subtle text-text-secondary hover:text-text-primary hover:border-border-hover hover:bg-surface-field active:bg-surface-raised focus-visible:ring-accent-soft"
+                    }`}
+                  >
+                    {state.label}
+                  </button>
+                );
+              })}
+              <label htmlFor="page-size-select" className="sr-only">
+                Page size
+              </label>
+              <select
+                id="page-size-select"
+                value={String(limit)}
+                onChange={(event) => handlePageSize(event.target.value)}
+                aria-label="Jobs per page"
+                className="px-2 py-1 sm:py-1.5 rounded-lg border border-border-subtle bg-surface-card text-xs sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page"
+              >
+                {[5, 10, 25, 50].map((size) => (
+                  <option key={size} value={String(size)}>
+                    {size} per page
+                  </option>
+                ))}
+              </select>
+            </div>
+            {error && jobs.length > 0 && (
+              <div
+                role="alert"
+                data-testid="dashboard-refresh-error"
+                className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-800 bg-red-950/20 px-4 py-3 text-sm text-red-300"
+              >
+                <span>Couldn&apos;t refresh your jobs: {error}</span>
+                <button
+                  type="button"
+                  onClick={() => void fetchJobs()}
+                  disabled={fetchLoading}
+                  className="text-xs underline underline-offset-4 hover:text-red-200 disabled:opacity-50"
+                >
+                  {fetchLoading ? "Retrying…" : "Retry"}
+                </button>
+              </div>
+            )}
             {fetchLoading && !error ? (
               <LoadingSkeleton />
-            ) : error ? (
+            ) : error && jobs.length === 0 ? (
               <EmptyStateCard
                 testId="dashboard-error-alert"
                 ariaLabel="Error loading jobs"
@@ -1457,6 +1787,12 @@ export default function Dashboard() {
                               </p>
                             ) : (
                               <>
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="text-xs font-semibold text-text-muted">
+                                    Job #{job.id.slice(0, 8)}
+                                  </p>
+                                  <ShareJobButton contractId={job.id} />
+                                </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-4 text-xs sm:text-sm">
                                   <div className="bg-surface-field rounded-lg p-2 sm:p-3 min-w-0">
                                     <div className="flex items-center justify-between gap-2 mb-1">
@@ -1510,6 +1846,7 @@ export default function Dashboard() {
                                     </p>
                                   </div>
                                 </div>
+                                <EmailNotificationsForm contractId={expandedJob.id} />
                                 {canFund(expandedJob, isClient) &&
                                   expandedJob.fundingMode !== "PerMilestone" && (
                                     <div className="bg-amber-950/40 border border-amber-600/50 rounded-lg p-3 sm:p-4 mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -1665,6 +2002,8 @@ export default function Dashboard() {
                                           onDispute={handleDispute}
                                           onFundMilestone={handleFundMilestone}
                                           onAddEvidence={handleAddEvidence}
+                                          contractId={expandedJob.id}
+                                          currentAddress={address}
                                           fundingMode={expandedJob.fundingMode ?? null}
                                           isFundMilestonePending={isPending(
                                             actionKey(expandedJobId, "fund_milestone", m.index)
@@ -1718,6 +2057,43 @@ export default function Dashboard() {
                                   />
                                 )}
 
+                                {/* #1061 */}
+                                <ReplaceArbiterPanel
+                                  currentArbiter={expandedJob.arbiter}
+                                  isClient={isClient}
+                                  onReplace={handleReplaceArbiter}
+                                  isReplacePending={isPending(
+                                    actionKey(expandedJob.id, "replace-arbiter")
+                                  )}
+                                  replaceState={getState(
+                                    actionKey(expandedJob.id, "replace-arbiter")
+                                  )}
+                                />
+
+                                {/* #1062 */}
+                                <RotateFreelancerPanel
+                                  currentFreelancer={expandedJob.freelancer}
+                                  isClient={isClient}
+                                  onRotate={handleRotateFreelancer}
+                                  isRotatePending={isPending(
+                                    actionKey(expandedJob.id, "rotate-freelancer")
+                                  )}
+                                  rotateState={getState(
+                                    actionKey(expandedJob.id, "rotate-freelancer")
+                                  )}
+                                />
+
+                                {/* #1063 */}
+                                <WithdrawToPanel
+                                  isFreelancer={isFreelancer}
+                                  onWithdraw={handleWithdraw}
+                                  onWithdrawTo={handleWithdrawTo}
+                                  isWithdrawPending={isPending(
+                                    actionKey(expandedJob.id, "withdraw")
+                                  )}
+                                  withdrawState={getState(actionKey(expandedJob.id, "withdraw"))}
+                                />
+
                                 <JobActivityTimeline
                                   key={expandedJob.id}
                                   contractId={expandedJob.id}
@@ -1732,58 +2108,95 @@ export default function Dashboard() {
                   })}
                 </div>
 
-                <nav
-                  className="flex flex-col xs:flex-row items-center justify-between gap-3 overflow-x-auto"
-                  aria-label="Pagination navigation"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    disabled={page <= 1}
-                    className="w-full xs:w-auto px-3 py-2 rounded-lg border border-border-subtle bg-surface-card text-xs sm:text-sm transition-all duration-200 hover:bg-surface-field hover:border-border-hover active:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-surface-card disabled:hover:border-border-subtle"
-                    aria-label={`Previous page, current page is ${page} of ${totalPages}`}
+                {cursorMode ? (
+                  <nav
+                    className="flex flex-col xs:flex-row items-center justify-between gap-3 overflow-x-auto"
+                    aria-label="Pagination navigation"
                   >
-                    Previous
-                  </button>
+                    <button
+                      type="button"
+                      onClick={handleOlder}
+                      disabled={cursorIndex <= 0}
+                      className="w-full xs:w-auto px-3 py-2 rounded-lg border border-border-subtle bg-surface-card text-xs sm:text-sm transition-all duration-200 hover:bg-surface-field hover:border-border-hover active:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-surface-card disabled:hover:border-border-subtle"
+                      aria-label={`Older jobs, current page is ${cursorIndex + 1} of ${totalPages}`}
+                    >
+                      Older
+                    </button>
 
-                  <div
-                    className="flex items-center gap-1 sm:gap-2 overflow-x-auto"
-                    aria-label="Pagination buttons"
-                    role="group"
-                  >
-                    {paginationButtons.map((value) => {
-                      const active = value === page;
-                      return (
-                        <button
-                          key={value}
-                          type="button"
-                          onClick={() => setPage(value)}
-                          aria-current={active ? "page" : undefined}
-                          aria-label={
-                            active ? `Current page, page ${value}` : `Go to page ${value}`
-                          }
-                          className={`h-8 min-w-8 px-1.5 sm:px-2 rounded-md text-xs sm:text-sm border whitespace-nowrap transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page ${
-                            active
-                              ? "bg-accent border-accent-soft text-text-primary focus-visible:ring-accent-soft"
-                              : "bg-surface-card border-border-subtle text-text-secondary hover:bg-surface-field hover:border-border-hover active:bg-surface-raised focus-visible:ring-accent-soft"
-                          }`}
-                        >
-                          {value}
-                        </button>
-                      );
-                    })}
-                  </div>
+                    <div
+                      className="flex items-center gap-1 sm:gap-2 overflow-x-auto"
+                      aria-label="Page indicator"
+                      role="group"
+                    >
+                      <span className="text-xs sm:text-sm text-text-muted">
+                        Page {cursorIndex + 1} of {totalPages}
+                      </span>
+                    </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    disabled={page >= totalPages}
-                    className="w-full xs:w-auto px-3 py-2 rounded-lg border border-border-subtle bg-surface-card text-xs sm:text-sm transition-all duration-200 hover:bg-surface-field hover:border-border-hover active:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-surface-card disabled:hover:border-border-subtle"
-                    aria-label={`Next page, current page is ${page} of ${totalPages}`}
+                    <button
+                      type="button"
+                      onClick={handleNewer}
+                      disabled={!nextCursor}
+                      className="w-full xs:w-auto px-3 py-2 rounded-lg border border-border-subtle bg-surface-card text-xs sm:text-sm transition-all duration-200 hover:bg-surface-field hover:border-border-hover active:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-surface-card disabled:hover:border-border-subtle"
+                      aria-label={`Newer jobs, current page is ${cursorIndex + 1} of ${totalPages}`}
+                    >
+                      Newer
+                    </button>
+                  </nav>
+                ) : (
+                  <nav
+                    className="flex flex-col xs:flex-row items-center justify-between gap-3 overflow-x-auto"
+                    aria-label="Pagination navigation"
                   >
-                    Next
-                  </button>
-                </nav>
+                    <button
+                      type="button"
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      disabled={page <= 1}
+                      className="w-full xs:w-auto px-3 py-2 rounded-lg border border-border-subtle bg-surface-card text-xs sm:text-sm transition-all duration-200 hover:bg-surface-field hover:border-border-hover active:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-surface-card disabled:hover:border-border-subtle"
+                      aria-label={`Previous page, current page is ${page} of ${totalPages}`}
+                    >
+                      Previous
+                    </button>
+
+                    <div
+                      className="flex items-center gap-1 sm:gap-2 overflow-x-auto"
+                      aria-label="Pagination buttons"
+                      role="group"
+                    >
+                      {paginationButtons.map((value) => {
+                        const active = value === page;
+                        return (
+                          <button
+                            key={value}
+                            type="button"
+                            onClick={() => setPage(value)}
+                            aria-current={active ? "page" : undefined}
+                            aria-label={
+                              active ? `Current page, page ${value}` : `Go to page ${value}`
+                            }
+                            className={`h-8 min-w-8 px-1.5 sm:px-2 rounded-md text-xs sm:text-sm border whitespace-nowrap transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page ${
+                              active
+                                ? "bg-accent border-accent-soft text-text-primary focus-visible:ring-accent-soft"
+                                : "bg-surface-card border-border-subtle text-text-secondary hover:bg-surface-field hover:border-border-hover active:bg-surface-raised focus-visible:ring-accent-soft"
+                            }`}
+                          >
+                            {value}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      disabled={page >= totalPages}
+                      className="w-full xs:w-auto px-3 py-2 rounded-lg border border-border-subtle bg-surface-card text-xs sm:text-sm transition-all duration-200 hover:bg-surface-field hover:border-border-hover active:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-surface-card disabled:hover:border-border-subtle"
+                      aria-label={`Next page, current page is ${page} of ${totalPages}`}
+                    >
+                      Next
+                    </button>
+                  </nav>
+                )}
               </div>
             )}
           </div>
@@ -1849,6 +2262,50 @@ export default function Dashboard() {
           }
           refundError={
             expandedJobId && refundActionKey != null ? getState(refundActionKey)?.error : undefined
+          }
+        />
+      )}
+
+      {/* #1059: mutual cancellation (agree / withdraw agreement). */}
+      {expandedJob && (
+        <CancelEscrowPanel
+          isClient={isClient}
+          isFreelancer={isFreelancer}
+          lockKind={escrowLock.kind}
+          onCancel={handleCancelEscrow}
+          onRevoke={handleRevokeCancelApproval}
+          cancelState={
+            expandedJobId ? getState(actionKey(expandedJobId, "cancel_escrow")) : getState("empty")
+          }
+          revokeState={
+            expandedJobId
+              ? getState(actionKey(expandedJobId, "revoke_cancel_approval"))
+              : getState("empty")
+          }
+          isCancelPending={
+            expandedJobId ? isPending(actionKey(expandedJobId, "cancel_escrow")) : false
+          }
+          isRevokePending={
+            expandedJobId ? isPending(actionKey(expandedJobId, "revoke_cancel_approval")) : false
+          }
+        />
+      )}
+
+      {/* #1060: client-only milestone deadline extension. */}
+      {expandedJob && (
+        <ExtendMilestoneDeadlinePanel
+          milestones={milestoneList}
+          isClient={isClient}
+          onExtend={handleExtendMilestoneDeadline}
+          getExtendState={(index) =>
+            expandedJobId
+              ? getState(actionKey(expandedJobId, "extend_milestone_deadline", index))
+              : getState("empty")
+          }
+          isExtendPending={(index) =>
+            expandedJobId
+              ? isPending(actionKey(expandedJobId, "extend_milestone_deadline", index))
+              : false
           }
         />
       )}

@@ -138,7 +138,7 @@ describe("Response Deadline validation and features", () => {
       });
     });
 
-    it("shows error for negative values", async () => {
+    it("rejects negative values as not a whole number of days", async () => {
       render(<CreateJob />);
 
       const input = screen.getByLabelText("Response Deadline (days)");
@@ -147,7 +147,7 @@ describe("Response Deadline validation and features", () => {
       fireEvent.blur(input);
 
       await waitFor(() => {
-        expect(screen.getByText("Must be at least 1 day")).toBeInTheDocument();
+        expect(screen.getByText("Must be a whole number of days")).toBeInTheDocument();
       });
     });
 

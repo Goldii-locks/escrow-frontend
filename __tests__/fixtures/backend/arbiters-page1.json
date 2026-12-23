@@ -1,0 +1,24 @@
+{
+  "success": true,
+  "data": {
+    "arbiters": [
+      {
+        "address": "GAAZI4TPJWRVOBU7L5EANW5YQ6P5Z5TQ5J5T5J5T5J5T5J5T5J5T5J5T5",
+        "jobs": 12,
+        "disputesRaised": 3,
+        "disputesResolved": 9,
+        "splits": 2,
+        "lastActiveAt": 1765700000
+      },
+      {
+        "address": "GBNZKBTLQKPE7WK5PYZ5Q5Q5Q5Q5Q5Q5Q5Q5Q5Q5Q5Q5Q5Q5Q5Q",
+        "jobs": 7,
+        "disputesRaised": 1,
+        "disputesResolved": 4,
+        "splits": 1,
+        "lastActiveAt": 1765613600
+      }
+    ],
+    "nextCursor": "cursor-page-2"
+  }
+}

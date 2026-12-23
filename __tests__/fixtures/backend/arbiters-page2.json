@@ -1,0 +1,16 @@
+{
+  "success": true,
+  "data": {
+    "arbiters": [
+      {
+        "address": "GCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+        "jobs": 3,
+        "disputesRaised": 0,
+        "disputesResolved": 2,
+        "splits": 0,
+        "lastActiveAt": 1765527200
+      }
+    ],
+    "nextCursor": null
+  }
+}
