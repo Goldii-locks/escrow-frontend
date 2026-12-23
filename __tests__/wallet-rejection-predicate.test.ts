@@ -17,14 +17,11 @@ describe("isFreighterUserRejected delegates to isWalletRejectedError (#1073)", (
     "user canceled",
   ];
 
-  it.each(rejectionMessages)(
-    "both predicates return true for: %s",
-    (message) => {
-      const err = new Error(message);
-      expect(isWalletRejectedError(err)).toBe(true);
-      expect(isFreighterUserRejected(err)).toBe(true);
-    }
-  );
+  it.each(rejectionMessages)("both predicates return true for: %s", (message) => {
+    const err = new Error(message);
+    expect(isWalletRejectedError(err)).toBe(true);
+    expect(isFreighterUserRejected(err)).toBe(true);
+  });
 
   it("both return false for a non-rejection error", () => {
     const err = new Error("Network timeout");

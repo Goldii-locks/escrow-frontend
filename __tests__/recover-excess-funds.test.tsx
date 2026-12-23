@@ -37,18 +37,14 @@ describe("RecoverExcessFunds — job token panel (#1046)", () => {
       amount: BigInt(50_000_000),
     });
     render(<RecoverExcessFunds {...makeProps()} />);
-    await waitFor(() =>
-      expect(screen.getByTestId("sweep-button-job")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("sweep-button-job")).toBeInTheDocument());
     expect(screen.getByTestId("sweep-amount-job")).toHaveTextContent("5 XLM");
   });
 
   it("renders nothing for the job panel when status is nothing", async () => {
     vi.spyOn(sweepExcess, "previewSweepExcess").mockResolvedValue({ status: "nothing" });
     render(<RecoverExcessFunds {...makeProps()} />);
-    await waitFor(() =>
-      expect(screen.queryByTestId("sweep-button-job")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("sweep-button-job")).not.toBeInTheDocument());
     expect(screen.queryByTestId("recover-excess-job-error")).not.toBeInTheDocument();
   });
 
@@ -77,9 +73,7 @@ describe("RecoverExcessFunds — job token panel (#1046)", () => {
     fireEvent.click(screen.getByTestId("recover-excess-job-retry"));
 
     // After retry, should show the available amount.
-    await waitFor(() =>
-      expect(screen.getByTestId("sweep-amount-job")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("sweep-amount-job")).toBeInTheDocument());
     expect(spy).toHaveBeenCalledTimes(2);
   });
 });

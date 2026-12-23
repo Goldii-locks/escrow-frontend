@@ -60,7 +60,7 @@ export default function BatchApproveModal({
     const dialog = dialogRef.current;
     if (!dialog) return;
     const first = dialog.querySelector<HTMLElement>(
-      'button:not([disabled]), [href], input:not([disabled])'
+      "button:not([disabled]), [href], input:not([disabled])"
     );
     first?.focus();
   }, [isOpen]);

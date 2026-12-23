@@ -33,9 +33,7 @@ describe("WhitelistConfirmModal keyboard handling (#1049)", () => {
 
   it("calls onCancel when Escape is pressed", async () => {
     const user = userEvent.setup();
-    render(
-      <WhitelistConfirmModal action={ACTION} onCancel={onCancel} onConfirm={onConfirm} />
-    );
+    render(<WhitelistConfirmModal action={ACTION} onCancel={onCancel} onConfirm={onConfirm} />);
     await user.keyboard("{Escape}");
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
@@ -56,14 +54,10 @@ describe("WhitelistConfirmModal keyboard handling (#1049)", () => {
 
   it("Tab cycles focus within the dialog", async () => {
     const user = userEvent.setup();
-    render(
-      <WhitelistConfirmModal action={ACTION} onCancel={onCancel} onConfirm={onConfirm} />
-    );
+    render(<WhitelistConfirmModal action={ACTION} onCancel={onCancel} onConfirm={onConfirm} />);
     const dialog = screen.getByRole("dialog");
     const focusable = Array.from(
-      dialog.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), input:not([disabled])'
-      )
+      dialog.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled])")
     );
     // There are interactive elements inside the dialog.
     expect(focusable.length).toBeGreaterThan(0);
