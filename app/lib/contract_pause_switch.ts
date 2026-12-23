@@ -276,12 +276,12 @@ export type ContractPausePhase = "active" | "frozen" | "unfreezing";
 export interface ContractPauseState {
   contractId: string;
   paused: boolean;
-  /** ISO timestamp of the last freeze or unfreeze transition. */
-  updatedAt: string;
-  /** Stellar address that performed the last transition. */
-  updatedBy: string;
-  /** Human-readable note explaining the last transition. */
-  reason: string;
+  /** ISO timestamp of the last freeze or unfreeze transition. Optional: absent when read directly from the contract query. */
+  updatedAt?: string;
+  /** Stellar address that performed the last transition. Optional: absent when read directly from the contract query. */
+  updatedBy?: string;
+  /** Human-readable note explaining the last transition. Optional: absent when read directly from the contract query. */
+  reason?: string;
 }
 
 /** One entry in the freeze transition log. */
@@ -293,16 +293,13 @@ export interface ContractPauseTransition {
   reason: string;
 }
 
-/** Narrows an unknown value to a `ContractPauseState`. */
+/** Narrows an unknown value to a {@link ContractPauseState}. */
 export function isContractPauseState(value: unknown): value is ContractPauseState {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as Record<string, unknown>;
   return (
     typeof candidate.contractId === "string" &&
-    typeof candidate.paused === "boolean" &&
-    typeof candidate.updatedAt === "string" &&
-    typeof candidate.updatedBy === "string" &&
-    typeof candidate.reason === "string"
+    typeof candidate.paused === "boolean"
   );
 }
 
@@ -321,70 +318,153 @@ export function getContractPausePhaseLabel(paused: boolean): string {
  * The freeze reason is a free-text field, so it is trimmed and collapsed here
  * rather than in JSX; an empty reason falls back to an explicit dash so the
  * readout never collapses to a blank row.
+ *
+ * `updatedAt`, `updatedBy`, and `reason` are optional when the state was read
+ * directly from the contract query endpoint. `undefined` fields return `null`
+ * so the panel can omit those rows instead of rendering blanks.
  */
 export function getContractPauseReadouts(state: ContractPauseState): {
   contractId: string;
   phase: string;
-  updatedAt: string;
-  updatedBy: string;
-  reason: string;
+  updatedAt: string | null;
+  updatedBy: string | null;
+  reason: string | null;
 } {
-  const trimmedReason = sanitizePauseField(state.reason);
+  const trimmedReason =
+    state.reason !== undefined ? sanitizePauseField(state.reason) : undefined;
   return {
     contractId: sanitizePauseField(state.contractId) || "—",
     phase: getContractPausePhaseLabel(state.paused),
-    updatedAt: sanitizePauseField(state.updatedAt) || "—",
-    updatedBy: sanitizePauseField(state.updatedBy) || "—",
-    reason: trimmedReason || "—",
+    updatedAt:
+      state.updatedAt !== undefined
+        ? sanitizePauseField(state.updatedAt) || "—"
+        : null,
+    updatedBy:
+      state.updatedBy !== undefined
+        ? sanitizePauseField(state.updatedBy) || "—"
+        : null,
+    reason:
+      trimmedReason !== undefined
+        ? trimmedReason || "—"
+        : null,
   };
 }
 
 /**
+ * The query method sent to `POST /api/jobs/query` to read the pause state.
+ * When `is_emergency_paused` is supported (escrow-backend #1164), this same
+ * function accepts both method names in the response.
+ */
+export const PAUSE_QUERY_METHOD = "is_paused";
+
+/**
  * Queries the emergency freeze state for a contract.
  *
- * Pulls from the backend when an endpoint is reachable and the payload carries
- * every field the panel reads; otherwise returns `null` so the caller can
- * render an explicit error state.
+ * Sends `POST /api/jobs/query` with `{ contractId, method: "is_paused" }` and
+ * reads `Boolean(data.result)` from the standard `{ success, data: { contractId,
+ * method, result } }` envelope. The same parser accepts responses where
+ * `method` is `"is_emergency_paused"` (escrow-backend #1164) so no frontend
+ * change is needed when that lands.
  *
- * #629: the previous implementation fell back to `MOCK_CONTRACT_PAUSE_STATE`
- * on any failure, which meant an admin in production would see a fabricated
- * "live" or "frozen" status, a fabricated transition log, and a fabricated
- * contract ID whenever the backend was unreachable. That is removed: the
- * mock is now a test fixture only, and the component renders an error state
- * and disables the toggle when the read fails.
+ * `updatedAt`, `updatedBy`, and `reason` are treated as optional: they are
+ * present when the backend enriches the response from the event log, but
+ * absent when the response comes directly from the contract query. The panel
+ * hides those rows when the fields are absent.
  *
- * Defaults to `BACKEND_URL` + the configured `CONTRACT_ID` so the panel in
- * production hits the same backend all other queries use.
+ * Returns `null` on a non-ok response, an unexpected payload shape, or a
+ * network error, so the panel renders an explicit error state and disables the
+ * toggle rather than acting on fabricated data (#629).
+ *
+ * Defaults to `BACKEND_URL` + the configured `CONTRACT_ID`.
  */
 export async function fetchContractPauseState(options?: {
   apiUrl?: string;
   signal?: AbortSignal;
 }): Promise<ContractPauseState | null> {
   const contractId = CONTRACT_ID || "";
+
+  // Allow an explicit override URL (e.g. for tests or staging) or fall back to
+  // the standard query endpoint.
   const url =
     options?.apiUrl ??
-    `${BACKEND_URL}/api/jobs/query?contractId=${encodeURIComponent(contractId)}&method=is_paused`;
+    `${BACKEND_URL}/api/jobs/query`;
 
   try {
-    const res = await fetch(url, { signal: options?.signal });
-    if (res.ok) {
-      const data: unknown = await res.json();
-      // The backend may return the snapshot bare or wrapped in a success
-      // envelope; accept either, but only when the payload is complete.
-      const payload =
-        typeof data === "object" && data !== null && "success" in data && "data" in data
-          ? (data as { data: unknown }).data
-          : data;
+    const res = await fetch(url, {
+      method: options?.apiUrl ? "GET" : "POST",
+      headers: options?.apiUrl ? undefined : { "Content-Type": "application/json" },
+      body: options?.apiUrl
+        ? undefined
+        : JSON.stringify({ contractId, method: PAUSE_QUERY_METHOD }),
+      signal: options?.signal,
+    });
 
-      if (isContractPauseState(payload)) {
-        return payload;
-      }
-      console.warn(`${LOG_PREFIX} pause state response missing fields, returning null`);
-    } else {
+    if (!res.ok) {
       console.warn(
         `${LOG_PREFIX} pause state request failed with status ${res.status}, returning null`
       );
+      return null;
     }
+
+    const raw: unknown = await res.json();
+
+    // ── Current backend shape ───────────────────────────────────────────────
+    // { success: true, data: { contractId, method, result: <boolean> } }
+    // method may be "is_paused" or "is_emergency_paused".
+    if (
+      typeof raw === "object" &&
+      raw !== null &&
+      "success" in raw &&
+      (raw as Record<string, unknown>).success === true &&
+      "data" in raw
+    ) {
+      const envelope = (raw as Record<string, unknown>).data;
+      if (typeof envelope === "object" && envelope !== null) {
+        const data = envelope as Record<string, unknown>;
+
+        // The result is the boolean from is_paused / is_emergency_paused.
+        if (
+          typeof data.result === "boolean" ||
+          (typeof data.result !== "object" && data.result !== undefined)
+        ) {
+          const resolvedId =
+            typeof data.contractId === "string" && data.contractId.length > 0
+              ? data.contractId
+              : contractId;
+
+          const state: ContractPauseState = {
+            contractId: resolvedId,
+            paused: Boolean(data.result),
+          };
+
+          // Enrich with optional transition fields when the backend supplies them.
+          if (typeof data.updatedAt === "string") state.updatedAt = data.updatedAt;
+          if (typeof data.updatedBy === "string") state.updatedBy = data.updatedBy;
+          if (typeof data.reason === "string") state.reason = data.reason;
+
+          return state;
+        }
+
+        // The backend may also wrap a full ContractPauseState (all fields
+        // present) inside the data envelope — accept it via isContractPauseState.
+        if (isContractPauseState(envelope)) {
+          return envelope;
+        }
+      }
+    }
+
+    // ── Legacy / bare shape ─────────────────────────────────────────────────
+    // The backend may return the snapshot bare or inside { success, data }.
+    const payload =
+      typeof raw === "object" && raw !== null && "success" in raw && "data" in raw
+        ? (raw as { data: unknown }).data
+        : raw;
+
+    if (isContractPauseState(payload)) {
+      return payload;
+    }
+
+    console.warn(`${LOG_PREFIX} pause state response missing fields, returning null`);
   } catch (err) {
     console.warn(`${LOG_PREFIX} pause state request threw, returning null`, err);
   }
