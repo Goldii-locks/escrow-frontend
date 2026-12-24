@@ -333,3 +333,34 @@ export function validateResponse<T>(schema: z.ZodSchema<T>, data: unknown, endpo
   }
   return result.data;
 }
+
+// ---------------------------------------------------------------------------
+// Platform overview (GET /api/stats/overview) — Issue #1114
+// ---------------------------------------------------------------------------
+
+/** One UTC day of the overview series. `funded`/`released` map token id to a base-unit amount string. */
+export const StatsOverviewDaySchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
+  jobsCreated: z.number().int().nonnegative(),
+  funded: z.record(z.string(), z.string()),
+  released: z.record(z.string(), z.string()),
+});
+
+/**
+ * Body of the backend's public `GET /api/stats/overview`:
+ * `{ success, data: { jobs: { open, closed, disputed }, days: [...30 days], updatedAt } }`.
+ */
+export const StatsOverviewSchema = z.object({
+  success: z.literal(true),
+  data: z.object({
+    jobs: z.object({
+      open: z.number().int().nonnegative(),
+      closed: z.number().int().nonnegative(),
+      disputed: z.number().int().nonnegative(),
+    }),
+    days: z.array(StatsOverviewDaySchema),
+    updatedAt: z.string(),
+  }),
+});
+
+export type StatsOverview = z.infer<typeof StatsOverviewSchema>["data"];
