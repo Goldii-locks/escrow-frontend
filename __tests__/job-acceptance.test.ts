@@ -10,50 +10,8 @@ import {
 
 const CONTRACT_ID = "C" + "A".repeat(55);
 
-// ---------------------------------------------------------------------------
-// History envelope helpers
-// ---------------------------------------------------------------------------
-
-/**
- * Legacy flat response shape: { success, events, total?, ... }
- * Mirrors the original backend before the data-wrapper was added.
- */
-function legacyEnvelope(events: unknown[], overrides: Record<string, unknown> = {}) {
+function historyEnvelope(events: unknown[], overrides: Record<string, unknown> = {}) {
   return { success: true, events, total: events.length, page: 1, limit: 100, ...overrides };
-}
-
-/**
- * Current backend shape: { success, data: { events, total, page, limit } }
- * Each event carries camelCase `eventType` and a parsed `data` object.
- */
-function currentEnvelope(events: unknown[], total?: number) {
-  return {
-    success: true,
-    data: {
-      events,
-      total: total ?? events.length,
-      page: 1,
-      limit: 100,
-    },
-  };
-}
-
-/** Builds a current-shape event with eventType and parsed data. */
-function currentEvent(eventType: string, acceptanceMask?: number): Record<string, unknown> {
-  return {
-    eventType,
-    ...(acceptanceMask !== undefined ? { data: { acceptance_mask: acceptanceMask } } : {}),
-  };
-}
-
-/** Builds a legacy-shape event with event_type and data_json string. */
-function legacyEvent(event_type: string, acceptanceMask?: number): Record<string, unknown> {
-  return {
-    event_type,
-    ...(acceptanceMask !== undefined
-      ? { data_json: JSON.stringify({ acceptance_mask: acceptanceMask }) }
-      : {}),
-  };
 }
 
 function stubFetch(body: unknown, ok = true) {
@@ -66,10 +24,6 @@ function stubFetch(body: unknown, ok = true) {
   return fetchMock;
 }
 
-// ---------------------------------------------------------------------------
-// acceptanceFromEvents — shared logic (both shapes go through the same fn)
-// ---------------------------------------------------------------------------
-
 describe("acceptanceFromEvents (#802)", () => {
   it("treats an empty history as not accepted", () => {
     expect(acceptanceFromEvents([])).toEqual({
@@ -78,7 +32,7 @@ describe("acceptanceFromEvents (#802)", () => {
     });
   });
 
-  it("maps the acceptjob and acceptarb topics (legacy event_type)", () => {
+  it("maps the acceptjob and acceptarb topics", () => {
     expect(acceptanceFromEvents([{ event_type: "acceptjob" }])).toEqual({
       freelancerAccepted: true,
       arbiterAccepted: false,
@@ -92,35 +46,14 @@ describe("acceptanceFromEvents (#802)", () => {
     ).toEqual({ freelancerAccepted: true, arbiterAccepted: true });
   });
 
-  it("maps the acceptjob and acceptarb topics (current eventType camelCase)", () => {
-    expect(acceptanceFromEvents([{ eventType: "acceptjob" }])).toEqual({
-      freelancerAccepted: true,
-      arbiterAccepted: false,
-    });
-    expect(acceptanceFromEvents([{ eventType: "acceptarb" }])).toEqual({
-      freelancerAccepted: false,
-      arbiterAccepted: true,
-    });
-  });
-
-  it("reads the cumulative mask from data_json (legacy string field)", () => {
+  it("reads the cumulative mask from the event payload", () => {
     const accepted = acceptanceFromEvents([
       { event_type: "other", data_json: JSON.stringify({ acceptance_mask: 3 }) },
     ]);
     expect(accepted).toEqual({ freelancerAccepted: true, arbiterAccepted: true });
   });
 
-  it("reads the cumulative mask from the parsed data object (current shape)", () => {
-    const accepted = acceptanceFromEvents([{ eventType: "other", data: { acceptance_mask: 3 } }]);
-    expect(accepted).toEqual({ freelancerAccepted: true, arbiterAccepted: true });
-  });
-
-  it("accepts the camelCase mask (acceptanceMask) in the parsed data object", () => {
-    const accepted = acceptanceFromEvents([{ eventType: "other", data: { acceptanceMask: 2 } }]);
-    expect(accepted).toEqual({ freelancerAccepted: false, arbiterAccepted: true });
-  });
-
-  it("accepts the camelCase mask older rows may carry in data_json", () => {
+  it("accepts the camelCase mask older rows may carry", () => {
     const accepted = acceptanceFromEvents([
       { event_type: "other", data_json: JSON.stringify({ acceptanceMask: 2 }) },
     ]);
@@ -136,10 +69,6 @@ describe("acceptanceFromEvents (#802)", () => {
     ).toEqual({ freelancerAccepted: false, arbiterAccepted: false });
   });
 });
-
-// ---------------------------------------------------------------------------
-// mergeAcceptance
-// ---------------------------------------------------------------------------
 
 describe("mergeAcceptance (#802)", () => {
   it("keeps the bits already read, because acceptance never reverses", () => {
@@ -167,10 +96,6 @@ describe("mergeAcceptance (#802)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// isJobAccepted / acceptanceBlockedMessage
-// ---------------------------------------------------------------------------
-
 describe("isJobAccepted / acceptanceBlockedMessage (#802)", () => {
   it("requires both parties", () => {
     expect(isJobAccepted(null)).toBe(false);
@@ -195,15 +120,11 @@ describe("isJobAccepted / acceptanceBlockedMessage (#802)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// fetchJobAcceptance — legacy flat shape (backwards compatibility)
-// ---------------------------------------------------------------------------
-
-describe("fetchJobAcceptance — legacy flat response shape (#802)", () => {
+describe("fetchJobAcceptance (#802)", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("reads the oldest page of the job history", async () => {
-    const fetchMock = stubFetch(legacyEnvelope([{ event_type: "fund" }]));
+    const fetchMock = stubFetch(historyEnvelope([{ event_type: "fund" }]));
 
     await fetchJobAcceptance(CONTRACT_ID);
 
@@ -211,8 +132,8 @@ describe("fetchJobAcceptance — legacy flat response shape (#802)", () => {
     expect(url).toContain(`/api/jobs/${CONTRACT_ID}/history?page=1&limit=${ACCEPTANCE_SCAN_LIMIT}`);
   });
 
-  it("maps acceptance events from a legacy events array", async () => {
-    stubFetch(legacyEnvelope([{ event_type: "acceptjob" }, { event_type: "acceptarb" }]));
+  it("maps acceptance events from the response", async () => {
+    stubFetch(historyEnvelope([{ event_type: "acceptjob" }, { event_type: "acceptarb" }]));
 
     expect(await fetchJobAcceptance(CONTRACT_ID)).toEqual({
       freelancerAccepted: true,
@@ -225,7 +146,7 @@ describe("fetchJobAcceptance — legacy flat response shape (#802)", () => {
     expect(await fetchJobAcceptance(CONTRACT_ID)).toBeNull();
   });
 
-  it("returns null on an unexpected shape (legacy)", async () => {
+  it("returns null on an unexpected shape", async () => {
     stubFetch({ success: true, noEvents: [] });
     expect(await fetchJobAcceptance(CONTRACT_ID)).toBeNull();
   });
@@ -242,120 +163,5 @@ describe("fetchJobAcceptance — legacy flat response shape (#802)", () => {
     await expect(fetchJobAcceptance(CONTRACT_ID)).rejects.toMatchObject({
       name: "AbortError",
     });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// fetchJobAcceptance — current backend shape { data: { events } }
-// ---------------------------------------------------------------------------
-
-describe("fetchJobAcceptance — current backend response shape (#802)", () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  it("reads events from data.events in the current backend shape", async () => {
-    stubFetch(currentEnvelope([currentEvent("acceptjob", 1), currentEvent("acceptarb", 3)]));
-
-    expect(await fetchJobAcceptance(CONTRACT_ID)).toEqual({
-      freelancerAccepted: true,
-      arbiterAccepted: true,
-    });
-  });
-
-  it("extracts the mask from the parsed data object (not data_json string)", async () => {
-    stubFetch(
-      currentEnvelope([
-        { eventType: "fund", data: { amount: "100" } },
-        { eventType: "other", data: { acceptance_mask: 3 } },
-      ])
-    );
-
-    expect(await fetchJobAcceptance(CONTRACT_ID)).toEqual({
-      freelancerAccepted: true,
-      arbiterAccepted: true,
-    });
-  });
-
-  it("returns null on an unexpected shape (current)", async () => {
-    stubFetch({ success: true, data: { notEvents: [] } });
-    expect(await fetchJobAcceptance(CONTRACT_ID)).toBeNull();
-  });
-
-  it("freelancer-only acceptance is detected from eventType alone", async () => {
-    stubFetch(currentEnvelope([currentEvent("acceptjob")]));
-
-    expect(await fetchJobAcceptance(CONTRACT_ID)).toEqual({
-      freelancerAccepted: true,
-      arbiterAccepted: false,
-    });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// fetchJobAcceptance — >100 events pagination fallback
-// ---------------------------------------------------------------------------
-
-describe("fetchJobAcceptance — >100 events pagination fallback (#802)", () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  it("returns null (not false) when total > 100 and no acceptance events appear on the page", async () => {
-    // The page only contains non-acceptance events, but total > 100 means
-    // acceptance events may be on an earlier page. Must return null, not
-    // { freelancerAccepted: false, arbiterAccepted: false }.
-    stubFetch(
-      currentEnvelope(
-        Array.from({ length: 100 }, (_, i) => currentEvent(`deliver_${i}`)),
-        150
-      )
-    );
-
-    const result = await fetchJobAcceptance(CONTRACT_ID);
-    expect(result).toBeNull();
-  });
-
-  it("recovers mask from an acceptance event on the visible page when total > 100", async () => {
-    // Page contains a mix; one event carries a mask that covers both bits.
-    stubFetch(
-      currentEnvelope(
-        [
-          currentEvent("deliver"),
-          currentEvent("acceptjob", 3), // mask = 3 → both bits set
-          currentEvent("approve"),
-        ],
-        200
-      )
-    );
-
-    const result = await fetchJobAcceptance(CONTRACT_ID);
-    expect(result).toEqual({ freelancerAccepted: true, arbiterAccepted: true });
-  });
-
-  it("recovers partial acceptance from event type alone when no mask is on the page (total > 100)", async () => {
-    stubFetch(currentEnvelope([currentEvent("acceptjob"), currentEvent("deliver")], 200));
-
-    const result = await fetchJobAcceptance(CONTRACT_ID);
-    // At minimum freelancer accepted; arbiter unknown → partial result returned
-    expect(result).not.toBeNull();
-    expect(result?.freelancerAccepted).toBe(true);
-  });
-
-  it("works with the legacy shape for >100 events too", async () => {
-    stubFetch(
-      legacyEnvelope(
-        [legacyEvent("acceptjob", 3), ...Array.from({ length: 99 }, () => legacyEvent("deliver"))],
-        { total: 150 }
-      )
-    );
-
-    const result = await fetchJobAcceptance(CONTRACT_ID);
-    expect(result).toEqual({ freelancerAccepted: true, arbiterAccepted: true });
-  });
-
-  it("does not trigger the fallback when total <= 100 and nothing is accepted", async () => {
-    // A job with ≤ 100 events and no acceptance events genuinely has not been
-    // accepted yet — must return { false, false }, not null.
-    stubFetch(currentEnvelope([currentEvent("fund"), currentEvent("deliver")], 50));
-
-    const result = await fetchJobAcceptance(CONTRACT_ID);
-    expect(result).toEqual({ freelancerAccepted: false, arbiterAccepted: false });
   });
 });

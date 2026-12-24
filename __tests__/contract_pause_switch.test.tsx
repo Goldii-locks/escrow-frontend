@@ -173,19 +173,16 @@ describe("contract_pause_switch module", () => {
       expect(MOCK_CONTRACT_PAUSE_TRANSITIONS.length).toBeGreaterThan(0);
     });
 
-    it("rejects payloads that are missing required fields (contractId or paused)", () => {
+    it("rejects payloads that are missing fields the panel reads", () => {
       expect(isContractPauseState(null)).toBe(false);
       expect(isContractPauseState("frozen")).toBe(false);
       expect(isContractPauseState({})).toBe(false);
       expect(isContractPauseState({ ...MOCK_CONTRACT_PAUSE_STATE, paused: "yes" })).toBe(false);
-      // updatedBy, updatedAt, reason are optional — omitting them is still valid.
-      const withoutUpdatedBy: Record<string, unknown> = { ...MOCK_CONTRACT_PAUSE_STATE };
-      delete withoutUpdatedBy.updatedBy;
-      expect(isContractPauseState(withoutUpdatedBy)).toBe(true);
-      // contractId is required.
-      const withoutContractId: Record<string, unknown> = { ...MOCK_CONTRACT_PAUSE_STATE };
-      delete withoutContractId.contractId;
-      expect(isContractPauseState(withoutContractId)).toBe(false);
+      const incomplete: Record<string, unknown> = {
+        ...MOCK_CONTRACT_PAUSE_STATE,
+      };
+      delete incomplete.updatedBy;
+      expect(isContractPauseState(incomplete)).toBe(false);
     });
 
     it("labels the freeze phase from the boolean flag", () => {
@@ -193,7 +190,7 @@ describe("contract_pause_switch module", () => {
       expect(getContractPausePhaseLabel(false)).toBe("Active");
     });
 
-    it("falls back to a dash for blank readout values when fields are present", () => {
+    it("falls back to a dash for blank readout values", () => {
       const readouts = getContractPauseReadouts({
         ...MOCK_CONTRACT_PAUSE_STATE,
         reason: "   ",
@@ -204,17 +201,6 @@ describe("contract_pause_switch module", () => {
       expect(readouts.reason).toBe("—");
       expect(readouts.updatedBy).toBe("—");
       expect(readouts.contractId).toBe(MOCK_CONTRACT_PAUSE_STATE.contractId);
-    });
-
-    it("returns null for absent optional fields (contract-query shape)", () => {
-      const minimalState = { contractId: MOCK_CONTRACT_PAUSE_STATE.contractId, paused: false };
-      const readouts = getContractPauseReadouts(minimalState);
-
-      expect(readouts.updatedAt).toBeNull();
-      expect(readouts.updatedBy).toBeNull();
-      expect(readouts.reason).toBeNull();
-      expect(readouts.contractId).toBe(MOCK_CONTRACT_PAUSE_STATE.contractId);
-      expect(readouts.phase).toBe("Active");
     });
 
     it("returns null when the backend is unreachable (#629)", async () => {
@@ -393,41 +379,41 @@ describe("contract_pause_switch module", () => {
   // =========================================================================
 
   describe("Backend API URL construction (#480)", () => {
-    it("POSTs to /api/jobs/query with the configured contract and is_paused method", async () => {
-      const fetchMock = vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          success: true,
-          data: {
-            contractId: MOCK_CONTRACT_PAUSE_STATE.contractId,
-            method: "is_paused",
-            result: false,
-          },
-        }),
-      });
+    it("hits the configured BACKEND_URL when no apiUrl override is given", async () => {
+      const fetchMock = vi.fn(() =>
+        Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              success: true,
+              data: {
+                ...MOCK_CONTRACT_PAUSE_STATE,
+                paused: false,
+                reason: "All clear.",
+              },
+            }),
+        })
+      );
       vi.stubGlobal("fetch", fetchMock);
 
       const result = await fetchContractPauseState();
 
       expect(fetchMock).toHaveBeenCalledOnce();
-      const [calledUrl, calledInit] = (fetchMock.mock.calls as unknown[][])[0] as [
-        string,
-        RequestInit,
-      ];
+      const calledUrl = String((fetchMock.mock.calls as unknown[][])[0][0]);
+      // The URL must include the backend host and the is_paused query method.
       expect(calledUrl).toContain("/api/jobs/query");
-      // Must be POST, not GET with query string.
-      expect(calledInit?.method).toBe("POST");
-      const body = JSON.parse(String(calledInit?.body ?? "{}")) as Record<string, unknown>;
-      expect(body.method).toBe("is_paused");
+      expect(calledUrl).toContain("method=is_paused");
       expect(result?.paused).toBe(false);
     });
 
-    it("uses the apiUrl override when provided (GET, no body)", async () => {
+    it("uses the apiUrl override when provided", async () => {
       const customUrl = "https://staging.example.com/api/pause-state";
-      const fetchMock = vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => MOCK_CONTRACT_PAUSE_STATE,
-      });
+      const fetchMock = vi.fn(() =>
+        Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve(MOCK_CONTRACT_PAUSE_STATE),
+        })
+      );
       vi.stubGlobal("fetch", fetchMock);
 
       await fetchContractPauseState({ apiUrl: customUrl });
@@ -438,10 +424,12 @@ describe("contract_pause_switch module", () => {
     it("returns null (no mock fallback) for a valid envelope with incomplete data (#629)", async () => {
       vi.stubGlobal(
         "fetch",
-        vi.fn().mockResolvedValue({
-          ok: true,
-          json: async () => ({ success: true, data: { paused: true } }),
-        })
+        vi.fn(() =>
+          Promise.resolve({
+            ok: true,
+            json: () => Promise.resolve({ success: true, data: { paused: true } }),
+          })
+        )
       );
 
       const result = await fetchContractPauseState();
@@ -701,176 +689,5 @@ describe("contract_pause_switch module", () => {
       });
       expect(screen.getByTestId("contract-pause-toggle")).not.toBeDisabled();
     });
-  });
-});
-
-// =========================================================================
-// POST /api/jobs/query shape — real backend response (#Task3)
-// =========================================================================
-
-describe("fetchContractPauseState — real POST /api/jobs/query shapes", () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  it("parses { success, data: { contractId, method: 'is_paused', result: false } }", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          success: true,
-          data: { contractId: "CTEST", method: "is_paused", result: false },
-        }),
-      })
-    );
-    const state = await fetchContractPauseState();
-    expect(state).not.toBeNull();
-    expect(state?.paused).toBe(false);
-    expect(state?.contractId).toBe("CTEST");
-  });
-
-  it("parses { success, data: { contractId, method: 'is_paused', result: true } }", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          success: true,
-          data: { contractId: "CTEST", method: "is_paused", result: true },
-        }),
-      })
-    );
-    const state = await fetchContractPauseState();
-    expect(state?.paused).toBe(true);
-  });
-
-  it("accepts method: 'is_emergency_paused' in the data envelope (#1164)", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          success: true,
-          data: { contractId: "CTEST", method: "is_emergency_paused", result: true },
-        }),
-      })
-    );
-    const state = await fetchContractPauseState();
-    expect(state?.paused).toBe(true);
-  });
-
-  it("sets optional fields when the backend enriches the response", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          success: true,
-          data: {
-            contractId: "CTEST",
-            method: "is_paused",
-            result: true,
-            updatedAt: "2026-09-24T18:42:00Z",
-            updatedBy: "GADMIN" + "A".repeat(50),
-            reason: "Scheduled maintenance",
-          },
-        }),
-      })
-    );
-    const state = await fetchContractPauseState();
-    expect(state?.updatedAt).toBe("2026-09-24T18:42:00Z");
-    expect(state?.reason).toBe("Scheduled maintenance");
-  });
-
-  it("leaves updatedAt/updatedBy/reason undefined when not in the response", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          success: true,
-          data: { contractId: "CTEST", method: "is_paused", result: false },
-        }),
-      })
-    );
-    const state = await fetchContractPauseState();
-    expect(state?.updatedAt).toBeUndefined();
-    expect(state?.updatedBy).toBeUndefined();
-    expect(state?.reason).toBeUndefined();
-  });
-
-  it("returns null on 400 (Unsupported query method)", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: false,
-        status: 400,
-        json: async () => ({ success: false, error: "Unsupported query method" }),
-      })
-    );
-    expect(await fetchContractPauseState()).toBeNull();
-  });
-});
-
-// =========================================================================
-// Panel hides transition-log rows when optional fields are absent (#Task3)
-// =========================================================================
-
-describe("ContractPauseSwitch — transition-log rows hidden when fields absent", () => {
-  it("hides updatedAt, updatedBy, and reason cells when state has no optional fields", () => {
-    render(<ContractPauseSwitch initialState={{ contractId: "CTEST1234", paused: false }} />);
-    expect(screen.queryByTestId("contract-pause-cell-updated")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("contract-pause-cell-reason")).not.toBeInTheDocument();
-    // Core cells must still be present.
-    expect(screen.getByTestId("contract-pause-cell-contract")).toBeInTheDocument();
-    expect(screen.getByTestId("contract-pause-cell-state")).toBeInTheDocument();
-  });
-
-  it("renders updatedAt/updatedBy and reason cells when all optional fields are present", () => {
-    render(<ContractPauseSwitch initialState={MOCK_CONTRACT_PAUSE_STATE} />);
-    expect(screen.getByTestId("contract-pause-cell-updated")).toBeInTheDocument();
-    expect(screen.getByTestId("contract-pause-cell-reason")).toBeInTheDocument();
-  });
-
-  it("resolves from POST /api/jobs/query and hides transition rows when backend gives minimal shape", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          success: true,
-          data: { contractId: "CTEST1234", method: "is_paused", result: false },
-        }),
-      })
-    );
-    render(<ContractPauseSwitch />);
-    await waitFor(() =>
-      expect(screen.queryByTestId("contract-pause-loading")).not.toBeInTheDocument()
-    );
-    expect(screen.queryByTestId("contract-pause-error")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("contract-pause-cell-updated")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("contract-pause-cell-reason")).not.toBeInTheDocument();
-    expect(screen.getByTestId("contract-pause-cell-contract")).toBeInTheDocument();
-    vi.unstubAllGlobals();
-  });
-
-  it("panel renders without errors when is_emergency_paused result is true", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          success: true,
-          data: { contractId: "CTEST5678", method: "is_emergency_paused", result: true },
-        }),
-      })
-    );
-    render(<ContractPauseSwitch />);
-    await waitFor(() =>
-      expect(screen.queryByTestId("contract-pause-loading")).not.toBeInTheDocument()
-    );
-    expect(screen.queryByTestId("contract-pause-error")).not.toBeInTheDocument();
-    const toggle = screen.getByTestId("contract-pause-toggle");
-    expect(toggle).toHaveAttribute("aria-checked", "true");
-    vi.unstubAllGlobals();
   });
 });

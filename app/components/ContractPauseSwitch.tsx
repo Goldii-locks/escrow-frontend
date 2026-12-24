@@ -202,39 +202,30 @@ export default function ContractPauseSwitch({
               </span>
             </div>
 
-            {/* Transition-log rows are only shown when the backend supplied them.
-                They are absent when the state comes directly from the contract
-                query endpoint (is_paused) which does not carry event metadata. */}
-            {readouts?.updatedAt !== null && (
-              <div
-                className={CONTRACT_PAUSE_GRID_CLASSES.statusCell}
-                data-testid="contract-pause-cell-updated"
+            <div
+              className={CONTRACT_PAUSE_GRID_CLASSES.statusCell}
+              data-testid="contract-pause-cell-updated"
+            >
+              <span className={CONTRACT_PAUSE_GRID_CLASSES.statusLabel}>Last Updated</span>
+              <span className={CONTRACT_PAUSE_GRID_CLASSES.statusValue}>
+                {readouts?.updatedAt ?? "—"}
+              </span>
+              <span
+                className={`${CONTRACT_PAUSE_GRID_CLASSES.statusValue} mt-1 font-mono text-xs text-text-secondary`}
               >
-                <span className={CONTRACT_PAUSE_GRID_CLASSES.statusLabel}>Last Updated</span>
-                <span className={CONTRACT_PAUSE_GRID_CLASSES.statusValue}>
-                  {readouts?.updatedAt ?? "—"}
-                </span>
-                {readouts?.updatedBy !== null && (
-                  <span
-                    className={`${CONTRACT_PAUSE_GRID_CLASSES.statusValue} mt-1 font-mono text-xs text-text-secondary`}
-                  >
-                    {readouts?.updatedBy ?? "—"}
-                  </span>
-                )}
-              </div>
-            )}
+                {readouts?.updatedBy ?? "—"}
+              </span>
+            </div>
 
-            {readouts?.reason !== null && (
-              <div
-                className={`${CONTRACT_PAUSE_GRID_CLASSES.statusCell} sm:col-span-2 lg:col-span-3`}
-                data-testid="contract-pause-cell-reason"
-              >
-                <span className={CONTRACT_PAUSE_GRID_CLASSES.statusLabel}>Reason</span>
-                <span className={CONTRACT_PAUSE_GRID_CLASSES.statusValue}>
-                  {readouts?.reason ?? "—"}
-                </span>
-              </div>
-            )}
+            <div
+              className={`${CONTRACT_PAUSE_GRID_CLASSES.statusCell} sm:col-span-2 lg:col-span-3`}
+              data-testid="contract-pause-cell-reason"
+            >
+              <span className={CONTRACT_PAUSE_GRID_CLASSES.statusLabel}>Reason</span>
+              <span className={CONTRACT_PAUSE_GRID_CLASSES.statusValue}>
+                {readouts?.reason ?? "—"}
+              </span>
+            </div>
           </>
         )}
       </div>
