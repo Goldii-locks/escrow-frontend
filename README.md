@@ -135,6 +135,17 @@ docker build -t escrow-frontend \
   .
 ```
 
+## Admin Address Lookup
+
+The admin page identifies the contract admin by calling `get_escrow_state` via
+`POST /api/jobs/query` and reading `data.result.admin` from the response.
+This requires `escrow-backend` support for the `get_escrow_state` query method
+(tracked in `#1164`). Until that backend version is deployed, the admin lookup
+returns `null` and the Admin nav link is hidden for all wallets. No frontend
+changes are needed when `#1164` lands; the frontend already parses the full
+`{ success: true, data: { contractId, method: "get_escrow_state", result: { admin, ... } } }`
+response shape.
+
 ## Related Repos
 
 - `https://github.com/Goldii-locks/escrow-contract` — Soroban smart contract
