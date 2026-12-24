@@ -97,7 +97,7 @@ RUN npm run build
 RUN test -d /app/out || (echo "ERROR: out/ missing — is output:'export' set in next.config.ts?" && exit 1)
 
 # ---- serve ----
-FROM nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
+FROM nginx:1.31-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 
 # Re-declare the global args so they are visible in this stage.
 ARG NEXT_PUBLIC_SOROBAN_RPC_URL
