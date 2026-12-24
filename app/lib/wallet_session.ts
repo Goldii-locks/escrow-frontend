@@ -13,6 +13,9 @@ import {
 import { withWalletLoader } from "@/app/lib/wallet_loader";
 import { isWalletRejectedError } from "@/app/lib/errors";
 
+/** @deprecated Use isWalletRejectedError from errors.ts directly. */
+export const isFreighterUserRejected = isWalletRejectedError;
+
 const LOG_PREFIX = "[wallet_session]";
 
 // Kept identical to the previous freighter_connector key so existing
