@@ -1,0 +1,32 @@
+{
+  "success": true,
+  "data": {
+    "arbiters": [
+      {
+        "address": "GARBITER1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "jobs": 5,
+        "disputesRaised": 2,
+        "disputesResolved": 2,
+        "splits": 1,
+        "lastActiveAt": 1765700000
+      },
+      {
+        "address": "GARBITER2BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+        "jobs": 10,
+        "disputesRaised": 1,
+        "disputesResolved": 1,
+        "splits": 0,
+        "lastActiveAt": 1765600000
+      },
+      {
+        "address": "GARBITER3CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+        "jobs": 0,
+        "disputesRaised": 0,
+        "disputesResolved": 0,
+        "splits": 0,
+        "lastActiveAt": 1765500000
+      }
+    ],
+    "nextCursor": null
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "success": true,
+  "data": {
+    "address": "GARBITER1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "summary": {
+      "disputes": 4,
+      "open": 1,
+      "released": 1,
+      "refunded": 1,
+      "split": 1,
+      "escalated": 0
+    },
+    "disputes": [
+      {
+        "contractId": "CCONTRACT1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "milestoneIndex": 0,
+        "raisedAt": 1765600000,
+        "resolvedAt": 1765700000,
+        "resolutionSeconds": 100000,
+        "outcome": "released",
+        "evidenceCount": 2,
+        "escalated": false
+      },
+      {
+        "contractId": "CCONTRACT2BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+        "milestoneIndex": 1,
+        "raisedAt": 1765500000,
+        "resolvedAt": 1765550000,
+        "resolutionSeconds": 50000,
+        "outcome": "refunded",
+        "evidenceCount": 1,
+        "escalated": false
+      },
+      {
+        "contractId": "CCONTRACT3CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+        "milestoneIndex": 0,
+        "raisedAt": 1765400000,
+        "resolvedAt": 1765480000,
+        "resolutionSeconds": 80000,
+        "outcome": "split",
+        "evidenceCount": 3,
+        "escalated": true
+      },
+      {
+        "contractId": "CCONTRACT4DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
+        "milestoneIndex": 2,
+        "raisedAt": 1765300000,
+        "resolvedAt": null,
+        "resolutionSeconds": null,
+        "outcome": "open",
+        "evidenceCount": 0,
+        "escalated": false
+      }
+    ],
+    "nextCursor": null
+  }
+}
