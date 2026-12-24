@@ -20,7 +20,7 @@ docker run -d --name escrow-smoke -p 8080:80 \
   -v "$PWD/nginx/csp-hashes.conf:/etc/nginx/csp-hashes.conf:ro" \
   -v "$PWD/nginx/security_headers.conf:/etc/nginx/security_headers.conf:ro" \
   -v "$PWD/nginx/csp-origins.conf:/etc/nginx/csp-origins.conf:ro" \
-  nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236 >/dev/null
+  nginx:1.31-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8 >/dev/null
 
 for _ in $(seq 1 30); do
   curl -sf http://127.0.0.1:8080/healthz >/dev/null && exit 0
