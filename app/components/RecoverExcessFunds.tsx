@@ -279,6 +279,27 @@ export default function RecoverExcessFunds({
       aria-label="Recover excess funds"
       className="space-y-2"
     >
+      {jobCheck.status === "error" && (
+        <div className="rounded-lg border border-border-subtle bg-surface-card p-3 space-y-2">
+          <p className="text-sm font-semibold text-text-primary">Recover excess funds</p>
+          <p
+            role="alert"
+            data-testid="recover-excess-job-error"
+            className="text-xs text-danger-soft"
+          >
+            {jobCheck.message}
+          </p>
+          <button
+            type="button"
+            data-testid="recover-excess-job-retry"
+            onClick={() => void checkJobToken()}
+            className={`${btn} border border-border-subtle bg-surface-field text-text-primary focus-visible:ring-accent-soft`}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {showJobPanel && jobTarget && (
         <div className="rounded-lg border border-border-subtle bg-surface-card p-3 space-y-2">
           <p className="text-sm font-semibold text-text-primary">Recover excess funds</p>

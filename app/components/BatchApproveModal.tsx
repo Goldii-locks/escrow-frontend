@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { formatAddress } from "@/app/components/WalletBadge";
 import { formatBaseUnits } from "@/app/lib/amounts";
 import { remainingAmount, type BatchMilestone } from "@/app/lib/batch_approval";
@@ -39,12 +40,73 @@ export default function BatchApproveModal({
   isConfirming = false,
   errorMessage = null,
 }: BatchApproveModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<Element | null>(null);
+
+  // Remember the opener so focus returns on close.
+  useEffect(() => {
+    if (!isOpen) return;
+    triggerRef.current = document.activeElement;
+    return () => {
+      if (triggerRef.current instanceof HTMLElement) {
+        triggerRef.current.focus();
+      }
+    };
+  }, [isOpen]);
+
+  // Move focus to the first interactive element when the dialog opens.
+  useEffect(() => {
+    if (!isOpen) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const first = dialog.querySelector<HTMLElement>(
+      "button:not([disabled]), [href], input:not([disabled])"
+    );
+    first?.focus();
+  }, [isOpen]);
+
+  // Escape closes the dialog (unless a transaction is in flight), Tab stays inside.
+  useEffect(() => {
+    if (!isOpen) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && !isConfirming) {
+        onClose();
+      }
+      if (e.key === "Tab") {
+        const dialog = dialogRef.current;
+        if (!dialog) return;
+        const focusable = Array.from(
+          dialog.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else {
+          if (document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      }
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, isConfirming, onClose]);
+
   if (!isOpen) return null;
 
   const format = (value: string) => `${formatBaseUnits(value, { decimals })} ${symbol}`;
 
   return (
     <div
+      ref={dialogRef}
       data-testid="batch-approve-modal"
       role="dialog"
       aria-modal="true"
