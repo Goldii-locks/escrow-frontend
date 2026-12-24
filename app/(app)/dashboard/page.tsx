@@ -21,6 +21,7 @@ const BatchApproveModal = dynamic(() => import("@/app/components/BatchApproveMod
   ssr: false,
 });
 import RecoverExcessFunds from "@/app/components/RecoverExcessFunds";
+import ApprovalSpeedSummary from "@/app/components/ApprovalSpeedSummary";
 import { ArbiterPanelPlaceholder } from "@/app/components/ArbiterActionPanel";
 import { getArbiterJobEmptyState } from "@/app/lib/arbiter_action_panel";
 import { useActionStates } from "@/app/hooks/useActionStates";
@@ -1478,6 +1479,8 @@ export default function Dashboard() {
                 onSelect={handleNeedsActionSelect}
               />
             )}
+
+            {address && <ApprovalSpeedSummary address={address} />}
 
             <form onSubmit={handleSearch} className="flex flex-col gap-2 sm:gap-3">
               <label htmlFor="search-input" className="sr-only">
