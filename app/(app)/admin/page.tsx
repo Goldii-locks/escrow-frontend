@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useWallet } from "@/app/context/WalletContext";
 import Navbar from "@/app/components/Navbar";
 import AdminAccessGate from "@/app/components/AdminAccessGate";
+import AdminStatsOverview from "@/app/components/AdminStatsOverview";
 import AdminWhitelistSkeleton from "@/app/components/AdminWhitelistSkeleton";
 import ButtonSpinner from "@/app/components/ButtonSpinner";
 import CopyButton from "@/app/components/CopyButton";
@@ -255,6 +256,7 @@ export default function AdminPage() {
 
         <AdminAccessGate address={address} status={adminStatus} onRetry={retryAdminCheck}>
           <div className="space-y-8">
+            <AdminStatsOverview />
             <ContractPauseSwitch
               disabled={!address}
               isPending={isPending(PAUSE_KEY)}
