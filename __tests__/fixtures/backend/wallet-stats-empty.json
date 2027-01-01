@@ -1,0 +1,10 @@
+{
+  "success": true,
+  "data": {
+    "address": "GEMPTY1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "escrowed": {},
+    "released": {},
+    "paidOut": {},
+    "refunded": {}
+  }
+}

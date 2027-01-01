@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import type { CreateJobForm } from "../useCreateJobForm";
 import { buttonClassName, inputClassName, StepPanel } from "../ui";
 import TokenField from "./TokenField";
+import { ArbiterPickerModal } from "@/app/components/ArbiterPickerModal";
 
 const DEADLINE_PRESETS = [3, 7, 14, 30];
 
@@ -12,6 +14,7 @@ export default function Details({ form }: { form: CreateJobForm }) {
   const { loading, setActiveSection } = form;
   const d = form.details;
   const onFocus = () => setActiveSection("details");
+  const [arbiterPickerOpen, setArbiterPickerOpen] = useState(false);
 
   return (
     <StepPanel
@@ -92,9 +95,20 @@ export default function Details({ form }: { form: CreateJobForm }) {
           </p>
           {d.arbiterMode === "custom" && (
             <>
-              <label htmlFor="arbiter-address" className="block text-sm text-text-muted mb-1">
-                Arbiter Address
-              </label>
+              <div className="flex gap-2 mb-2">
+                <label htmlFor="arbiter-address" className="block text-sm text-text-muted mb-1 flex-1">
+                  Arbiter Address
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setArbiterPickerOpen(true)}
+                  disabled={loading}
+                  className={`${buttonClassName} border px-3 py-2 text-xs self-end`}
+                  aria-label="Choose arbiter from directory"
+                >
+                  Choose from directory
+                </button>
+              </div>
               <input
                 id="arbiter-address"
                 type="text"
@@ -192,5 +206,14 @@ export default function Details({ form }: { form: CreateJobForm }) {
         </div>
       </div>
     </StepPanel>
+    <ArbiterPickerModal
+      isOpen={arbiterPickerOpen}
+      onClose={() => setArbiterPickerOpen(false)}
+      onSelect={(address) => d.changeArbiter(address)}
+      currentArbiter={d.arbiter}
+      clientAddress={form.address ?? ""}
+      freelancerAddress={d.freelancer}
+      arbiterError={d.arbiterError}
+    />
   );
 }
